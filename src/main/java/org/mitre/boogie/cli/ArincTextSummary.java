@@ -3,7 +3,7 @@ package org.mitre.boogie.cli;
 import static org.mitre.boogie.cli.ArincTextReader.raw;
 import static org.mitre.boogie.cli.Layout.header;
 import static org.mitre.boogie.cli.Layout.joined;
-import static org.mitre.boogie.cli.Layout.leg;
+import static org.mitre.boogie.cli.Layout.legAt;
 import static org.mitre.boogie.cli.Layout.line;
 import static org.mitre.boogie.cli.Layout.list;
 import static org.mitre.boogie.cli.Layout.missing;
@@ -13,6 +13,7 @@ import static org.mitre.boogie.cli.Layout.sequence;
 import static org.mitre.boogie.cli.Layout.tag;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -59,8 +60,8 @@ final class ArincTextSummary {
       case "VhfNavaid" -> vhf(result, record);
       case "Heliport" -> heliport(result, record);
       case "HoldingPattern" -> holding(result, record);
-      case "AirwayLeg" -> airway(result, display.members());
-      case "ProcedureLeg" -> procedure(result, display.members());
+      case "AirwayLeg" -> airway(result, display.members(), locations(display));
+      case "ProcedureLeg" -> procedure(result, display.members(), locations(display));
       default -> generic(result, display);
     }
 
@@ -216,7 +217,16 @@ final class ArincTextSummary {
     ));
   }
 
-  private static void airway(StringBuilder result, List<ArincRecord> legs) {
+  /**
+   * Returns the location column for a group's legs; see {@link Layout#locationColumn(List)}.
+   */
+  private static List<String> locations(TextRecord display) {
+    return display.locations().size() == display.members().size()
+        ? Layout.locationColumn(display.locations())
+        : Collections.nCopies(display.members().size(), null);
+  }
+
+  private static void airway(StringBuilder result, List<ArincRecord> legs, List<String> locations) {
     ArincRecord first = legs.get(0);
     header(
         result,
@@ -230,11 +240,13 @@ final class ArincTextSummary {
         labelled("Level", text(first, "level"))
     ));
 
-    for (ArincRecord leg : legs) {
-      line(result, leg(
+    for (int i = 0; i < legs.size(); i++) {
+      ArincRecord leg = legs.get(i);
+      line(result, legAt(
           sequence(raw(leg, "sequenceNumber"), 4),
           null,
           pad(text(leg, "fixIdentifier"), 5) + " " + pad(text(leg, "fixIcaoRegion"), 2),
+          locations.get(i),
           tag("crs", text(leg, "outboundMagneticCourse"), "°"),
           distance(leg),
           tag("min", text(leg, "minAltitude1"), "ft"),
@@ -244,7 +256,7 @@ final class ArincTextSummary {
     }
   }
 
-  private static void procedure(StringBuilder result, List<ArincRecord> legs) {
+  private static void procedure(StringBuilder result, List<ArincRecord> legs, List<String> locations) {
     ArincRecord first = legs.get(0);
     String type = switch (raw(first, "subSectionCode")) {
       case "D" -> "SID";
@@ -259,7 +271,8 @@ final class ArincTextSummary {
     );
 
     String transition = null;
-    for (ArincRecord leg : legs) {
+    for (int i = 0; i < legs.size(); i++) {
+      ArincRecord leg = legs.get(i);
       String current = text(leg, "routeType") + "|" + text(leg, "transitionIdentifier");
       if (!current.equals(transition)) {
         transition = current;
@@ -267,10 +280,11 @@ final class ArincTextSummary {
         line(result, (name.isEmpty() ? "Common route" : "Transition " + name)
             + " (route type " + missing(text(leg, "routeType")) + ")");
       }
-      line(result, leg(
+      line(result, legAt(
           sequence(raw(leg, "sequenceNumber"), 3),
           text(leg, "pathTerm"),
           text(leg, "fixIdentifier"),
+          locations.get(i),
           tag("turn", text(leg, "turnDirection"), ""),
           tag("crs", text(leg, "outboundMagneticCourse"), "°"),
           distance(leg),

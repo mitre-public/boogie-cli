@@ -3,7 +3,7 @@ package org.mitre.boogie.cli;
 import static java.util.Map.entry;
 import static org.mitre.boogie.cli.Layout.header;
 import static org.mitre.boogie.cli.Layout.joined;
-import static org.mitre.boogie.cli.Layout.leg;
+import static org.mitre.boogie.cli.Layout.legAt;
 import static org.mitre.boogie.cli.Layout.line;
 import static org.mitre.boogie.cli.Layout.list;
 import static org.mitre.boogie.cli.Layout.missing;
@@ -297,11 +297,18 @@ final class DafifSummary {
         labelled("Level", clean(first.get("level"))),
         labelled("Status", clean(first.get("atsRouteStatus")))
     ));
-    for (Row segment : segments) {
+    List<String> from = Layout.locationColumn(segments.stream()
+        .map(segment -> location(segment, "waypoint1DegreesLatitude", "waypoint1DegreesLongitude"))
+        .toList());
+    List<String> to = Layout.locationColumn(segments.stream()
+        .map(segment -> location(segment, "waypoint2DegreesLatitude", "waypoint2DegreesLongitude"))
+        .toList());
+    for (int i = 0; i < segments.size(); i++) {
+      Row segment = segments.get(i);
       line(result, "  " + sequence(segment.get("atsRouteSequenceNumber"), 4) + " "
           + pad(clean(segment.get("atsRouteDirection")), 1) + " "
-          + pad(clean(segment.get("waypoint1WaypointIdentifierWptIdent")), 5) + " → "
-          + pad(clean(segment.get("waypoint2WaypointIdentifierWptIdent")), 5)
+          + pad(clean(segment.get("waypoint1WaypointIdentifierWptIdent")), 5) + column(from.get(i)) + " → "
+          + pad(clean(segment.get("waypoint2WaypointIdentifierWptIdent")), 5) + column(to.get(i))
           + parts(
               tag("crs", number(segment.get("atsRouteOutboundMagneticCourse")), "°"),
               tag("dist", number(segment.get("atsRouteDistance")), "NM"),
@@ -323,8 +330,12 @@ final class DafifSummary {
         type + (name.isEmpty() ? "" : ": " + name) + " (" + legs.size() + (legs.size() == 1 ? " leg)" : " legs)")
     );
 
+    List<String> locations = Layout.locationColumn(legs.stream()
+        .map(leg -> location(leg, "waypointDegreesLatitude", "waypointDegreesLongitude"))
+        .toList());
     String transition = null;
-    for (Row leg : legs) {
+    for (int i = 0; i < legs.size(); i++) {
+      Row leg = legs.get(i);
       String segmentType = leg.get("terminalApproachType");
       String current = segmentType + "|" + leg.get("transitionIdentifier");
       if (!current.equals(transition)) {
@@ -334,10 +345,11 @@ final class DafifSummary {
         line(result, (identifier.isEmpty() ? "Common route" : "Transition " + identifier)
             + " (type " + missing(clean(segmentType)) + (description.isEmpty() ? "" : ", " + description) + ")");
       }
-      line(result, leg(
+      line(result, legAt(
           sequence(leg.get("terminalSequenceNumber"), 3),
           clean(leg.get("trackDescriptionCode")),
           clean(leg.get("termSegWaypointIdentifier")),
+          locations.get(i),
           tag("turn", clean(leg.get("terminalSegmentTurnDirection")), ""),
           tag("crs", number(leg.get("terminalMagneticCourse")), "°"),
           tag("dist", number(leg.get("distance")), "NM"),
@@ -461,6 +473,21 @@ final class DafifSummary {
 
   private static String airportName(String icao, String identifier) {
     return clean(icao.isEmpty() ? identifier : icao);
+  }
+
+  /**
+   * Returns a fix's coordinates for a leg's location column, or an empty string when they are absent.
+   */
+  private static String location(Row row, String latitude, String longitude) {
+    String coordinates = coordinates(row, latitude, longitude);
+    return coordinates.equals("-") ? "" : coordinates;
+  }
+
+  /**
+   * Pads a location column entry, or returns an empty string when the column is omitted.
+   */
+  private static String column(String location) {
+    return location == null ? "" : "  " + String.format(Locale.ROOT, "%-" + Layout.LOCATION_WIDTH + "s", location);
   }
 
   private static String coordinates(Row row, String latitude, String longitude) {

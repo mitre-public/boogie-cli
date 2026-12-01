@@ -12,6 +12,8 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.zip.GZIPOutputStream;
 
 import org.junit.jupiter.api.Test;
@@ -22,6 +24,8 @@ import org.junit.jupiter.api.Test;
 class ArincTextCliTest {
 
   private static final byte[] CIFP = resource("/kbos-cifp-2101.dat");
+
+  private static final String CIFP_TEXT = new String(CIFP, StandardCharsets.ISO_8859_1);
 
   @Test
   void summarizesAnAirportWithItsRunwaysAndProcedures() {
@@ -53,10 +57,11 @@ class ArincTextCliTest {
         () -> assertEquals(0, result.status()),
         () -> assertTrue(result.out().startsWith("KBOS I04R — Approach (4 legs)"), result.out()),
         () -> assertTrue(result.out().contains("Transition GOSHI (route type A)"), result.out()),
-        () -> assertTrue(result.out().contains("010 IF GOSHI  alt @6000  spd -210 kt"), result.out()),
+        () -> assertTrue(result.out().contains("010 IF GOSHI  42.036414, -71.163094    alt @6000  spd -210 kt"), result.out()),
         () -> assertTrue(result.out().contains("Common route (route type I)"), result.out()),
         () -> assertTrue(
-            result.out().contains("011 CF NABBO  crs 35°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM"),
+            result.out().contains("011 CF NABBO  42.195189, -71.087000    crs 35°  dist 5 NM  alt +3000"
+                + "  nav IBOS 214.7°/11.9 NM"),
             result.out()
         )
     );
@@ -116,6 +121,38 @@ class ArincTextCliTest {
   }
 
   @Test
+  void showsFixCoordinatesDefinedAnywhereInTheAirportsRecords() {
+    // Terminal waypoints moved after the legs, as runways and terminal NDBs follow procedures in sorted files.
+    List<String> lines = CIFP_TEXT.lines().toList();
+    List<String> waypoints = lines.stream().filter(line -> line.startsWith("SUSAP KBOSK6C")).toList();
+    List<String> reordered = new ArrayList<>(lines.stream().filter(line -> !waypoints.contains(line)).toList());
+    reordered.addAll(reordered.indexOf(reordered.stream().filter(line -> line.startsWith("SUSAD")).findFirst()
+        .orElseThrow()), waypoints);
+
+    Result result = run(text(reordered), "-f", "-", "-s", "19", "-c", "Approach", "-i", "KBOS/I04R");
+
+    assertAll(
+        () -> assertTrue(result.out().contains("010 IF GOSHI  42.036414, -71.163094    alt @6000"), result.out()),
+        () -> assertTrue(result.out().contains("011 CF NABBO  42.195189, -71.087000    crs 35°"), result.out())
+    );
+  }
+
+  @Test
+  void leavesUnknownFixesBlankAndOmitsTheColumnWhenNoFixIsKnown() {
+    List<String> lines = CIFP_TEXT.lines().toList();
+    Result someKnown = run(text(lines.stream().filter(line -> !line.startsWith("SUSAP KBOSK6CNABBO")).toList()),
+        "-f", "-", "-s", "19", "-c", "Approach", "-i", "KBOS/I04R");
+    Result noneKnown = run(text(lines.stream().filter(line -> !line.startsWith("SUSAP KBOSK6C")).toList()),
+        "-f", "-", "-s", "19", "-c", "Approach", "-i", "KBOS/I04R");
+
+    assertAll(
+        () -> assertTrue(someKnown.out().contains("010 IF GOSHI  42.036414, -71.163094    alt @6000"), someKnown.out()),
+        () -> assertTrue(someKnown.out().contains("011 CF NABBO" + " ".repeat(27) + "crs 35°"), someKnown.out()),
+        () -> assertTrue(noneKnown.out().contains("010 IF GOSHI  alt @6000  spd -210 kt"), noneKnown.out())
+    );
+  }
+
+  @Test
   void reportsUnknownClassesAndVersionsAsUsageErrors() {
     Result unknownClass = run(CIFP, "-f", "-", "-c", "Bogus");
     Result unknownVersion = run(CIFP, "-f", "-", "-c", "Airport", "-s", "V99");
@@ -152,6 +189,10 @@ class ArincTextCliTest {
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  private static byte[] text(List<String> lines) {
+    return (String.join("\n", lines) + "\n").getBytes(StandardCharsets.ISO_8859_1);
   }
 
   private static byte[] gzip(byte[] bytes) {

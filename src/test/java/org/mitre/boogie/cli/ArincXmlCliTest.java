@@ -66,10 +66,11 @@ class ArincXmlCliTest {
         () -> assertTrue(result.out().contains("Approach type: Ils"), result.out()),
         () -> assertTrue(result.out().lines().anyMatch("  Transition GOSHI"::equals), result.out()),
         () -> assertTrue(result.out().contains("Final approach (glide slope intercept 1700 ft)"), result.out()),
-        () -> assertTrue(result.out().contains("030 CF RW04R  crs 35°  dist 5.1 NM  alt @69  vpa -3°"
+        () -> assertTrue(result.out().contains("030 CF RW04R  42.354042, -71.010353    crs 35°  dist 5.1 NM  alt @69  vpa -3°"
             + "  nav IBOS 214.7°/1.8 NM"), result.out()),
         () -> assertTrue(result.out().contains("Missed approach"), result.out()),
-        () -> assertTrue(result.out().contains("050 HM WAXEN  turn L  crs 210°  time 1 min  alt +3000"), result.out())
+        () -> assertTrue(result.out().contains("050 HM WAXEN  42.584561, -70.912969    turn L  crs 210°  time 1 min"
+            + "  alt +3000"), result.out())
     );
   }
 
@@ -78,8 +79,8 @@ class ArincXmlCliTest {
     Result result = run(XML, "-f", "-", "-c", "Star", "-i", "KBOS/JFUND2");
 
     assertAll(
-        () -> assertTrue(result.out().contains("030 TF MNSTA  alt +FL240"), result.out()),
-        () -> assertTrue(result.out().contains("020 TF AUTUM  alt +11000/-12000  spd @270 kt"), result.out()),
+        () -> assertTrue(result.out().contains("030 TF MNSTA  42.684258, -72.630192    alt +FL240"), result.out()),
+        () -> assertTrue(result.out().contains("020 TF AUTUM  42.550325, -71.592322    alt +11000/-12000  spd @270 kt"), result.out()),
         () -> assertTrue(result.out().lines().anyMatch("  Runway transition RW04B"::equals), result.out())
     );
   }
@@ -118,7 +119,7 @@ class ArincXmlCliTest {
     Result xmlApproach = run(XML, "-f", "-", "-c", "Approach", "-i", "KBOS/I04R");
     Result textApproach = run(TEXT, "-f", "-", "-s", "V19", "-c", "Approach", "-i", "KBOS/I04R");
 
-    // The text fixture is ARINC 424-18; parsed as V22 it would lose the runway TCH and the J altitude descriptor.
+    // The text fixture is ARINC 424-19; parsed as V22 it would lose the runway TCH and the J altitude descriptor.
     // It holds four I04R legs. The XML moves the glide slope intercept from the leg's J altitude
     // descriptor to its final approach section, so that leg is the one expected difference.
     List<String> textLegs = textApproach.out().lines()
@@ -130,6 +131,52 @@ class ArincXmlCliTest {
         () -> assertTrue(xmlApproach.out().lines().toList().containsAll(textLegs),
             () -> "XML:\n" + xmlApproach.out() + "\nText:\n" + textApproach.out()),
         () -> assertEquals(textRunway.out().lines().limit(3).toList(), xmlRunway.out().lines().toList())
+    );
+  }
+
+  @Test
+  void showsAirwayFixCoordinatesDefinedLaterInTheDocument() {
+    String xml = """
+        <AeroPublication>
+          <enrouteAirways>
+            <airway referenceId="j1"><identifier>J1</identifier>
+              <airwayLeg><sequenceNumber>10</sequenceNumber><fixIdent>ALPHA</fixIdent><fixRef>w1</fixRef></airwayLeg>
+              <airwayLeg><sequenceNumber>20</sequenceNumber><fixIdent>BRAVO</fixIdent><fixRef>w2</fixRef></airwayLeg>
+              <airwayLeg><sequenceNumber>30</sequenceNumber><fixIdent>CHARL</fixIdent><fixRef>missing</fixRef></airwayLeg>
+            </airway>
+            <airway referenceId="j2"><identifier>J2</identifier>
+              <airwayLeg><sequenceNumber>10</sequenceNumber><fixIdent>DELTA</fixIdent><fixRef>missing</fixRef></airwayLeg>
+            </airway>
+          </enrouteAirways>
+          <waypoints>
+            <waypoint referenceId="w1"><identifier>ALPHA</identifier>
+              <location>
+                <latitude><deg>40</deg><min>30</min><sec>0</sec><hSec>0</hSec><northSouth>North</northSouth></latitude>
+                <longitude><deg>75</deg><min>15</min><sec>0</sec><hSec>0</hSec><eastWest>West</eastWest></longitude>
+              </location>
+            </waypoint>
+            <waypoint referenceId="w2"><identifier>BRAVO</identifier>
+              <location>
+                <latitude><deg>41</deg><min>0</min><sec>0</sec><hSec>0</hSec><northSouth>North</northSouth></latitude>
+                <longitude><deg>74</deg><min>0</min><sec>0</sec><hSec>0</hSec><eastWest>West</eastWest></longitude>
+              </location>
+            </waypoint>
+          </waypoints>
+        </AeroPublication>
+        """;
+    Result j1 = run(xml.getBytes(StandardCharsets.UTF_8), "-f", "-", "-c", "Airway", "-i", "J1");
+    Result j2 = run(xml.getBytes(StandardCharsets.UTF_8), "-f", "-", "-c", "Airway", "-i", "J2");
+    Result limited = run(xml.getBytes(StandardCharsets.UTF_8), "-f", "-", "-c", "Airway", "-n", "1");
+
+    assertAll(
+        () -> assertEquals("""
+            J1 — 3 fixes
+                0010 ALPHA  40.500000, -75.250000
+                0020 BRAVO  41.000000, -74.000000
+                0030 CHARL
+            """, j1.out().replace("\r\n", "\n")),
+        () -> assertEquals("J2 — 1 fix\n    0010 DELTA\n", j2.out().replace("\r\n", "\n")),
+        () -> assertEquals(List.of("J1 — 3 fixes"), headings(limited), limited.out())
     );
   }
 

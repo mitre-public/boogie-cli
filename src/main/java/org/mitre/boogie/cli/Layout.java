@@ -3,6 +3,7 @@ package org.mitre.boogie.cli;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -34,14 +35,47 @@ final class Layout {
   }
 
   /**
+   * Width of a {@link #location(double, double)} column, e.g. {@code -33.946111, -118.408056}.
+   */
+  static final int LOCATION_WIDTH = 23;
+
+  /**
    * Formats one leg of a procedure or airway: sequence, path terminator and fix in fixed columns, then the present parts.
    */
   static String leg(String sequence, String pathTerminator, String fix, String... parts) {
+    return legAt(sequence, pathTerminator, fix, null, parts);
+  }
+
+  /**
+   * Formats a leg like {@link #leg(String, String, String, String...)}, with the fix's coordinates in a column after the
+   * fix. A {@code null} location omits the column, for procedures and airways with no coordinates at all; an empty one
+   * leaves it blank so the parts still line up.
+   */
+  static String legAt(String sequence, String pathTerminator, String fix, String location, String... parts) {
     return "  " + sequence + " " + (pathTerminator == null ? "" : pad(pathTerminator, 2) + " ") + pad(fix, 5)
+        + (location == null ? "" : "  " + String.format(Locale.ROOT, "%-" + LOCATION_WIDTH + "s", location))
         + String.join("", Arrays.stream(parts)
             .filter(part -> !part.isEmpty())
             .map(part -> "  " + part)
             .toList());
+  }
+
+  /**
+   * Formats a latitude and longitude in decimal degrees, rounded to six decimal places.
+   */
+  static String location(double latitude, double longitude) {
+    return String.format(Locale.ROOT, "%.6f, %.6f", latitude, longitude);
+  }
+
+  /**
+   * Returns the location column for a group of legs: {@code null} when none of them has coordinates, so the column is
+   * omitted, otherwise each leg's location or an empty string.
+   */
+  static List<String> locationColumn(List<String> locations) {
+    if (locations.stream().allMatch(location -> location == null || location.isEmpty())) {
+      return Collections.nCopies(locations.size(), null);
+    }
+    return locations.stream().map(location -> location == null ? "" : location).toList();
   }
 
   /**

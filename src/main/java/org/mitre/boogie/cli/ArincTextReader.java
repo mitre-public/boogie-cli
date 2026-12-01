@@ -50,9 +50,15 @@ final class ArincTextReader {
 
   /**
    * Records grouped for display: a single record, an airport with its runways and procedure names by subsection, or the legs
-   * of one airway or procedure in file order.
+   * of one airway or procedure in file order. {@code locations} holds the coordinates of each leg's fix, or an empty
+   * string where the fix is unknown, and is empty for other records.
    */
-  record TextRecord(Selection selection, ArincRecord head, List<ArincRecord> members, Map<Character, Set<String>> procedures) {
+  record TextRecord(Selection selection, ArincRecord head, List<ArincRecord> members, Map<Character, Set<String>> procedures,
+      List<String> locations) {
+
+    TextRecord(Selection selection, ArincRecord head, List<ArincRecord> members, Map<Character, Set<String>> procedures) {
+      this(selection, head, members, procedures, List.of());
+    }
   }
 
   /**
@@ -173,7 +179,7 @@ final class ArincTextReader {
     ArincRecordParser parser = ArincRecordParser.standard(selection.spec());
     return switch (selection.kind()) {
       case SINGLE -> readSingle(reader, parser, selection, identifier, consumer);
-      case AIRWAY, PROCEDURE -> readGroups(reader, parser, selection, identifier, consumer);
+      case AIRWAY, PROCEDURE -> readGroups(reader, parser, version, selection, identifier, consumer);
       case AIRPORT -> readAirports(reader, parser, version, selection, identifier, consumer);
     };
   }
@@ -198,13 +204,30 @@ final class ArincTextReader {
     return malformed;
   }
 
-  private static int readGroups(BufferedReader reader, ArincRecordParser parser, Selection selection, String identifier,
-      Predicate<TextRecord> consumer) throws IOException {
+  /**
+   * Streams airway or procedure legs grouped by route, with the coordinates of each leg's fix.
+   *
+   * <p>Fixes are indexed from the same stream. Airways are shown as soon as they end, since sorted files list navaids and
+   * enroute waypoints before airways. Procedures are held until their airport's records end, because the airport's
+   * runways and terminal NDBs follow its procedures.
+   */
+  private static int readGroups(BufferedReader reader, ArincRecordParser parser, ArincVersion version, Selection selection,
+      String identifier, Predicate<TextRecord> consumer) throws IOException {
+    ArincFixIndex fixes = new ArincFixIndex(version);
+    List<List<ArincRecord>> pending = new ArrayList<>();
+    String pendingBlock = null;
     int malformed = 0;
     List<ArincRecord> group = new ArrayList<>();
     String groupKey = null;
     String line;
     while ((line = reader.readLine()) != null) {
+      fixes.accept(line);
+      if (pendingBlock != null && !pendingBlock.equals(block(line))) {
+        if (!flush(selection, pending, fixes, consumer)) {
+          return malformed;
+        }
+        pendingBlock = null;
+      }
       if (!selection.spec().matchesRecord(line)
           || (selection.kind() == Kind.PROCEDURE && selection.procedureSubsections().indexOf(line.charAt(12)) < 0)) {
         continue;
@@ -218,24 +241,62 @@ final class ArincTextReader {
 
       String key = groupKey(selection, parsed.get());
       if (!key.equals(groupKey)) {
-        if (!emitGroup(selection, group, identifier, consumer)) {
-          return malformed;
+        if (!group.isEmpty() && matches(selection, group.get(0), identifier)) {
+          if (selection.kind() == Kind.AIRWAY) {
+            if (!consumer.test(withLocations(selection, group, fixes))) {
+              return malformed;
+            }
+          } else {
+            pending.add(group);
+            pendingBlock = block(group.get(0));
+          }
         }
         group = new ArrayList<>();
         groupKey = key;
       }
       group.add(parsed.get());
     }
-    emitGroup(selection, group, identifier, consumer);
+    if (!group.isEmpty() && matches(selection, group.get(0), identifier)) {
+      pending.add(group);
+    }
+    flush(selection, pending, fixes, consumer);
     return malformed;
   }
 
-  private static boolean emitGroup(Selection selection, List<ArincRecord> group, String identifier,
+  private static boolean flush(Selection selection, List<List<ArincRecord>> pending, ArincFixIndex fixes,
       Predicate<TextRecord> consumer) {
-    if (group.isEmpty() || !matches(selection, group.get(0), identifier)) {
+    try {
+      for (List<ArincRecord> group : pending) {
+        if (!consumer.test(withLocations(selection, group, fixes))) {
+          return false;
+        }
+      }
       return true;
+    } finally {
+      pending.clear();
     }
-    return consumer.test(new TextRecord(selection, group.get(0), List.copyOf(group), Map.of()));
+  }
+
+  private static TextRecord withLocations(Selection selection, List<ArincRecord> group, ArincFixIndex fixes) {
+    return new TextRecord(selection, group.get(0), List.copyOf(group), Map.of(),
+        group.stream().map(fixes::locate).toList());
+  }
+
+  /**
+   * Identifies the airport or heliport whose records a line belongs to, e.g. {@code PKBOSK6}, or its section otherwise.
+   */
+  private static String block(String line) {
+    if (line.length() < 13) {
+      return "";
+    }
+    char section = line.charAt(4);
+    return section == 'P' || section == 'H'
+        ? section + line.substring(6, 10).strip() + line.substring(10, 12).strip()
+        : String.valueOf(section);
+  }
+
+  private static String block(ArincRecord leg) {
+    return raw(leg, "sectionCode") + raw(leg, "airportIdentifier") + raw(leg, "airportIcaoRegion");
   }
 
   /**

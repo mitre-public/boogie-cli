@@ -2,7 +2,7 @@ package org.mitre.boogie.cli;
 
 import static org.mitre.boogie.cli.Layout.header;
 import static org.mitre.boogie.cli.Layout.joined;
-import static org.mitre.boogie.cli.Layout.leg;
+import static org.mitre.boogie.cli.Layout.legAt;
 import static org.mitre.boogie.cli.Layout.line;
 import static org.mitre.boogie.cli.Layout.list;
 import static org.mitre.boogie.cli.Layout.missing;
@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -63,6 +64,22 @@ final class RecordSummary {
     return ELEMENTS.getOrDefault(requested.toLowerCase(Locale.ROOT), Set.of(requested));
   }
 
+  /**
+   * Returns whether a class selects procedures or airways, whose legs refer to fixes.
+   */
+  static boolean hasLegs(String requested) {
+    return elementNames(requested).stream()
+        .map(name -> name.toLowerCase(Locale.ROOT))
+        .anyMatch(name -> Set.of("sid", "star", "approach", "airway").contains(name));
+  }
+
+  /**
+   * Returns whether a record matches {@code -i}, or {@code true} when no identifier was given.
+   */
+  static boolean matches(XmlElement record, String port, String identifier) {
+    return identifier == null || identifiers(record, port).stream().anyMatch(identifier::equalsIgnoreCase);
+  }
+
   static String identifier(XmlElement element) {
     return element.value("identifier").orElseGet(() -> {
       if (element.name().equalsIgnoreCase("runway")) {
@@ -93,6 +110,13 @@ final class RecordSummary {
   }
 
   static String format(XmlElement record, String port) {
+    return format(record, port, Map.of());
+  }
+
+  /**
+   * Formats a record, showing the coordinates of procedure and airway fixes found in {@code locations} by reference ID.
+   */
+  static String format(XmlElement record, String port, Map<String, String> locations) {
     StringBuilder result = new StringBuilder();
     switch (record.name().toLowerCase(Locale.ROOT)) {
       case "airport" -> airport(result, record);
@@ -101,8 +125,8 @@ final class RecordSummary {
       case "waypoint", "terminalwaypoint" -> waypoint(result, record, port);
       case "ndb", "terminalndb" -> ndb(result, record, port);
       case "vhfnavaid" -> vhf(result, record);
-      case "airway" -> airway(result, record);
-      case "sid", "star", "approach" -> procedure(result, record, port);
+      case "airway" -> airway(result, record, locations);
+      case "sid", "star", "approach" -> procedure(result, record, port, locations);
       default -> generic(result, record, port);
     }
     return result.toString();
@@ -232,19 +256,46 @@ final class RecordSummary {
     ));
   }
 
-  private static void airway(StringBuilder result, XmlElement airway) {
+  private static void airway(StringBuilder result, XmlElement airway, Map<String, String> locations) {
     List<XmlElement> legs = airway.children("airwayLeg");
     header(result, text(airway, "identifier"), legs.size() + (legs.size() == 1 ? " fix" : " fixes"));
-    for (XmlElement leg : legs) {
-      line(result, leg(
+    List<String> column = locationColumn(legs, locations);
+    for (int i = 0; i < legs.size(); i++) {
+      XmlElement leg = legs.get(i);
+      line(result, legAt(
           sequence(text(leg, "sequenceNumber"), 4),
           null,
-          text(leg, "fixIdent").isEmpty() ? text(leg, "fixRef") : text(leg, "fixIdent")
+          text(leg, "fixIdent").isEmpty() ? text(leg, "fixRef") : text(leg, "fixIdent"),
+          column.get(i)
       ));
     }
   }
 
-  private static void procedure(StringBuilder result, XmlElement procedure, String port) {
+  /**
+   * Returns the location column for legs whose {@code fixRef} is found in {@code locations}.
+   */
+  private static List<String> locationColumn(List<XmlElement> legs, Map<String, String> locations) {
+    return Layout.locationColumn(legs.stream()
+        .map(leg -> locations.getOrDefault(text(leg, "fixRef"), ""))
+        .toList());
+  }
+
+  /**
+   * Returns the coordinates of a {@code location} element, if both are present and valid.
+   */
+  static Optional<String> location(XmlElement location) {
+    String coordinates = coordinates(new XmlElement("record", Map.of(), List.of(location), ""));
+    String[] parts = coordinates.split(", ");
+    try {
+      return parts.length == 2
+          ? Optional.of(Layout.location(Double.parseDouble(parts[0]), Double.parseDouble(parts[1])))
+          : Optional.empty();
+    } catch (NumberFormatException e) {
+      return Optional.empty();
+    }
+  }
+
+  private static void procedure(StringBuilder result, XmlElement procedure, String port, Map<String, String> locations) {
     String type = switch (procedure.name()) {
       case "sid" -> "SID";
       case "star" -> "STAR";
@@ -262,15 +313,25 @@ final class RecordSummary {
         text(procedure, "isRnav").equals("true") ? "RNAV" : ""
     ));
 
+    // One column for the whole procedure, so that every section lines up.
+    List<String> column = locationColumn(sections.stream()
+        .flatMap(section -> section.children("procedureLeg").stream())
+        .toList(), locations);
+    int offset = 0;
     for (XmlElement section : sections) {
       String intercept = text(section, "glideSlopeInterceptAltitude");
       line(result, joined(" ", sectionName(procedure.name(), section.name()), text(section, "identifier"))
           + (intercept.isEmpty() ? "" : " (glide slope intercept " + intercept + " ft)"));
-      for (XmlElement leg : section.children("procedureLeg")) {
-        line(result, leg(
+      List<XmlElement> sectionLegs = section.children("procedureLeg");
+      List<String> sectionColumn = column.subList(offset, offset + sectionLegs.size());
+      offset += sectionLegs.size();
+      for (int i = 0; i < sectionLegs.size(); i++) {
+        XmlElement leg = sectionLegs.get(i);
+        line(result, legAt(
             sequence(text(leg, "sequenceNumber"), 3),
             text(leg, "pathAndTermination"),
             text(leg, "fixIdent"),
+            sectionColumn.get(i),
             tag("turn", text(leg, "turnDirection").isEmpty() ? "" : text(leg, "turnDirection").substring(0, 1), ""),
             course(leg),
             tag("dist", number(text(leg, "distance")), "NM"),

@@ -85,10 +85,13 @@ class DafifCliTest {
         row("atsIdentifier", "J999", "atsRouteSequenceNumber", "10", "atsRouteDirection", "E", "atsRouteType", "W",
             "icaoCode", "KZNY", "level", "H", "waypoint1WaypointIdentifierWptIdent", "ZZV",
             "waypoint2WaypointIdentifierWptIdent", "BRAVO", "atsRouteOutboundMagneticCourse", "075.0",
-            "atsRouteDistance", "35.5", "minimumAltitude", "FL180", "upperLimit", "FL450", "lowerLimit", "FL180"),
+            "atsRouteDistance", "35.5", "minimumAltitude", "FL180", "upperLimit", "FL450", "lowerLimit", "FL180",
+            "waypoint1DegreesLatitude", "40.600000", "waypoint1DegreesLongitude", "-75.100000",
+            "waypoint2DegreesLatitude", "40.700000", "waypoint2DegreesLongitude", "-75.000000"),
         row("atsIdentifier", "J999", "atsRouteSequenceNumber", "20", "atsRouteDirection", "E", "atsRouteType", "W",
             "icaoCode", "KZNY", "waypoint1WaypointIdentifierWptIdent", "BRAVO",
-            "waypoint2WaypointIdentifierWptIdent", "CHARL", "atsRouteDistance", "20.0"),
+            "waypoint2WaypointIdentifierWptIdent", "CHARL", "atsRouteDistance", "20.0",
+            "waypoint1DegreesLatitude", "40.700000", "waypoint1DegreesLongitude", "-75.000000"),
         row("atsIdentifier", "V1", "atsRouteSequenceNumber", "10", "waypoint1WaypointIdentifierWptIdent", "ZN",
             "waypoint2WaypointIdentifierWptIdent", "ZZV"));
 
@@ -103,16 +106,20 @@ class DafifCliTest {
     write(base, "TRM/TRM_SEG.TXT", DafifRecordType.TRM_SEG,
         leg("2", "ALPHA1 ALPHA 1", "10", "2", "", "VA", "", "terminalMagneticCourse", "92.0",
             "altitudeDescription", "+", "altitude1", "00620"),
-        leg("2", "ALPHA1 ALPHA 1", "20", "2", "", "DF", "ALPHA"),
+        leg("2", "ALPHA1 ALPHA 1", "20", "2", "", "DF", "ALPHA", "waypointDegreesLatitude", "40.550000", "waypointDegreesLongitude", "-75.450000"),
         leg("3", "G27    RNAV (GPS) RW27", "10", "R", "", "IF", "BRAVO", "altitude1", "03000"),
-        leg("3", "I09    ILS RW09", "10", "A", "ZZV", "IF", "ZZV", "altitude1", "04000", "speedLimit1", "210"),
-        leg("3", "I09    ILS RW09", "20", "A", "ZZV", "TF", "ALPHA", "altitudeDescription", "+", "altitude1", "03000"),
+        leg("3", "I09    ILS RW09", "10", "A", "ZZV", "IF", "ZZV", "altitude1", "04000", "speedLimit1", "210",
+            "waypointDegreesLatitude", "40.600000", "waypointDegreesLongitude", "-75.100000"),
+        leg("3", "I09    ILS RW09", "20", "A", "ZZV", "TF", "ALPHA", "altitudeDescription", "+", "altitude1", "03000",
+            "waypointDegreesLatitude", "40.550000", "waypointDegreesLongitude", "-75.450000"),
         leg("3", "I09    ILS RW09", "10", "I", "", "IF", "ALPHA", "altitudeDescription", "J", "altitude1", "03000",
-            "altitude2", "01900", "navaid1Identifier", "IZZZ", "fix1Bearing", "272.0", "fix1Distance", "8.0"),
+            "altitude2", "01900", "navaid1Identifier", "IZZZ", "fix1Bearing", "272.0", "fix1Distance", "8.0",
+            "waypointDegreesLatitude", "40.550000", "waypointDegreesLongitude", "-75.450000"),
         leg("3", "I09    ILS RW09", "20", "I", "", "CF", "RW09", "terminalMagneticCourse", "92.0", "distance", "8.0",
             "altitude1", "00170"),
         leg("3", "I09    ILS RW09", "30", "I", "", "HM", "ZZV", "terminalSegmentTurnDirection", "R",
-            "terminalMagneticCourse", "272.0", "distance", "4.0", "altitudeDescription", "+", "altitude1", "04000"));
+            "terminalMagneticCourse", "272.0", "distance", "4.0", "altitudeDescription", "+", "altitude1", "04000",
+            "waypointDegreesLatitude", "40.600000", "waypointDegreesLongitude", "-75.100000"));
 
     write(base, "BDRY/BDRY_PAR.TXT", DafifRecordType.BDRY_PAR,
         row("boundaryIdentification", "ZZ00010", "boundaryType", "07", "name", "SAMPLE FIELD CTLZ", "icaoCode", "KZ",
@@ -220,12 +227,12 @@ class DafifCliTest {
     assertEquals("""
         KZZZ I09 — Approach: ILS RW09 (5 legs)
           Transition ZZV (type A, approach transition)
-            010 IF ZZV    alt 4000  spd 210 kt
-            020 TF ALPHA  alt +3000
+            010 IF ZZV    40.600000, -75.100000    alt 4000  spd 210 kt
+            020 TF ALPHA  40.550000, -75.450000    alt +3000
           Common route (type I, ILS)
-            010 IF ALPHA  alt J3000/1900  nav IZZZ 272°/8 NM
-            020 CF RW09   crs 92°  dist 8 NM  alt 170
-            030 HM ZZV    turn R  crs 272°  dist 4 NM  alt +4000
+            010 IF ALPHA  40.550000, -75.450000    alt J3000/1900  nav IZZZ 272°/8 NM
+            020 CF RW09                            crs 92°  dist 8 NM  alt 170
+            030 HM ZZV    40.600000, -75.100000    turn R  crs 272°  dist 4 NM  alt +4000
         """, result.text());
   }
 
@@ -237,7 +244,7 @@ class DafifCliTest {
 
     assertAll(
         () -> assertTrue(sids.out().startsWith("KZZZ ALPHA1 — SID: ALPHA 1 (2 legs)"), sids.out()),
-        () -> assertTrue(sids.out().contains("010 VA -      crs 92°  alt +620"), sids.out()),
+        () -> assertTrue(sids.out().contains("010 VA -" + " ".repeat(31) + "crs 92°  alt +620"), sids.out()),
         () -> assertFalse(sids.out().contains("Approach"), sids.out()),
         () -> assertEquals(2, approaches.out().split("Approach:").length - 1, approaches.out()),
         () -> assertTrue(byCode.out().startsWith("KZZZ ALPHA1 — SID"), byCode.out())
@@ -291,8 +298,8 @@ class DafifCliTest {
     assertEquals("""
         J999 — Airway (2 segments)
           ICAO: KZNY | Type: W | Level: H
-            0010 E ZZV   → BRAVO  crs 75°  dist 35.5 NM  min FL180  lower FL180  upper FL450
-            0020 E BRAVO → CHARL  dist 20 NM
+            0010 E ZZV    40.600000, -75.100000   → BRAVO  40.700000, -75.000000    crs 75°  dist 35.5 NM  min FL180  lower FL180  upper FL450
+            0020 E BRAVO  40.700000, -75.000000   → CHARL                           dist 20 NM
         """, result.text());
   }
 

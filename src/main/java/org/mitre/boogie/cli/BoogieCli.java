@@ -7,8 +7,12 @@ import java.io.PrintStream;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.zip.GZIPInputStream;
 import javax.xml.stream.XMLStreamException;
@@ -129,10 +133,25 @@ public final class BoogieCli {
     long[] matches = {0};
     int malformed = 0;
 
-    if (xml) {
+    if (xml && RecordSummary.hasLegs(options.record)) {
+      // Legs refer to fixes defined anywhere in the document, often after them, so matching procedures and airways are
+      // held until the end of the document and then shown with their fixes' coordinates.
+      Map<String, String> locations = new HashMap<>();
+      List<Map.Entry<XmlElement, String>> held = new ArrayList<>();
+      XmlRecordReader.read(input, RecordSummary.elementNames(options.record), locations, (record, port) -> {
+        if (held.size() < options.limit && RecordSummary.matches(record, port, options.identifier)) {
+          held.add(Map.entry(record, port));
+        }
+        return true;
+      });
+      for (Map.Entry<XmlElement, String> record : held) {
+        if (!print(RecordSummary.format(record.getKey(), record.getValue(), locations), matches, options, stdout)) {
+          break;
+        }
+      }
+    } else if (xml) {
       XmlRecordReader.read(input, RecordSummary.elementNames(options.record), (record, port) -> {
-        if (options.identifier != null
-            && RecordSummary.identifiers(record, port).stream().noneMatch(options.identifier::equalsIgnoreCase)) {
+        if (!RecordSummary.matches(record, port, options.identifier)) {
           return true;
         }
         return print(RecordSummary.format(record, port), matches, options, stdout);

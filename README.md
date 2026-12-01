@@ -23,22 +23,38 @@ KBOS — GENERAL EDWARD LAWRENCE LOGAN
   Approaches (17): I04R, I15R, I22L, I27, I33L, L04R, L15R, L22L, L27, L33L, R04R, R15R, R22L, R27, R32, R33L, VDM-A
 ```
 
-Procedures and airways show one line per leg:
+Procedures and airways show one line per leg, with the coordinates of the leg's fix:
 
 ```text
 $ boogie -f cifp-2101.dat -s 19 -c Approach -i KBOS/I04R
 KBOS I04R — Approach (8 legs)
   Transition GOSHI (route type A)
-    010 IF GOSHI  alt @6000  spd -210 kt
-    020 TF WINNI  alt +4000
+    010 IF GOSHI  42.036414, -71.163094    alt @6000  spd -210 kt
+    020 TF WINNI  42.117142, -71.124506    alt +4000
   Common route (route type I)
-    010 IF WINNI  alt J4000/1700  nav IBOS 214.7°/16.9 NM
-    011 CF NABBO  crs 35°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM
+    010 IF WINNI  42.117142, -71.124506    alt J4000/1700  nav IBOS 214.7°/16.9 NM
+    011 CF NABBO  42.195189, -71.087000    crs 35°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM
     ...
 ```
 
 Coordinates are latitude, longitude in decimal degrees, rounded to six decimal places.
 Missing values appear as `-`.
+
+### Fix coordinates
+
+Legs name their fix rather than carrying its position, so the coordinates come from the fix's own record
+in the same input:
+
+- **ARINC 424 text:** a leg names its fix by identifier, ICAO region, and section and subsection (e.g.
+  `GOSHI K6 PC`, a KBOS terminal waypoint), which is matched against waypoint, VHF navaid, NDB, runway,
+  airport and heliport records. A fix not found that way is matched by identifier and region alone when
+  that is unambiguous.
+- **ARINC 424 XML:** a leg's `fixRef` is matched to the `referenceId` of the element that defines the fix,
+  using that element's `location`.
+- **DAFIF:** `TRM_SEG` and `ATS` lines carry their waypoints' coordinates, so nothing is looked up.
+
+A leg whose fix has no known coordinates (or no fix, such as a `VA` leg) leaves the column blank. The
+column is omitted when no leg of a procedure or airway has coordinates.
 
 ## Build and run
 
@@ -149,11 +165,11 @@ ZIP archives are read only as DAFIF releases, and only from a file, not from sta
 $ boogie -f DAFIF8_1_2601.zip -c Approach -i KBOS/I04R
 KBOS I04R — Approach: ILS RW04R (8 legs)
   Transition GOSHI (type A, approach transition)
-    010 IF GOSHI  alt 6000
-    020 TF WINNI  alt +4000  nav IBOS 214.7°/16.9 NM
+    010 IF GOSHI  42.036414, -71.163094    alt 6000
+    020 TF WINNI  42.117142, -71.124506    alt +4000  nav IBOS 214.7°/16.9 NM
   Common route (type I, ILS)
-    010 IF WINNI  alt J4000/1700  nav IBOS 214.7°/16.9 NM
-    020 CF NABBO  crs 34.7°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM
+    010 IF WINNI  42.117142, -71.124506    alt J4000/1700  nav IBOS 214.7°/16.9 NM
+    020 CF NABBO  42.195189, -71.087000    crs 34.7°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM
     ...
 ```
 
@@ -191,12 +207,15 @@ parse under a newer version, but fields whose layout changed are silently lost: 
 CIFP (ARINC 424-19) as V22 and runway threshold crossing heights and some procedure altitude
 descriptors disappear, so pass `-s 19` for it. Airway and procedure legs are grouped while they are contiguous, as they are
 in sorted ARINC 424 files. An airport view waits until the end of the input, because its
-runway and procedure records follow it. Selected-class lines that are not 132 characters
+runway and procedure records follow it. Procedures are shown when their airport's records end,
+since its runways and terminal NDBs follow its procedures; airways are shown as they are read,
+since navaids and enroute waypoints come first. Selected-class lines that are not 132 characters
 long are skipped and counted on standard error.
 
-XML is read with the JDK's StAX parser rather than `boogie-xml`, without XSD validation or
-reference resolution, buffering one selected record subtree at a time, so incomplete or invalid
-records are still shown. The views follow Boogie's v23_4 XML model. EXI input is not supported,
+XML is read with the JDK's StAX parser rather than `boogie-xml`, without XSD validation,
+buffering one selected record subtree at a time, so incomplete or invalid records are still shown.
+The only references resolved are fix coordinates: fixes are often defined after the legs that use
+them, so procedure and airway views are shown at the end of the document. The views follow Boogie's v23_4 XML model. EXI input is not supported,
 and ZIP archives are read only as DAFIF releases.
 
 Record output goes to standard output; diagnostics go to standard error. Exit codes are `0`
