@@ -1,12 +1,13 @@
 # Boogie CLI
 
 `boogie` is a command-line viewer built on [Boogie](https://github.com/mitre-public/boogie)'s
-`boogie-arinc` parsers. Print compact views of ARINC 424 records from the command line, from either ARINC 424 XML
-or legacy fixed-width (132-column) text:
+`boogie-arinc` and `boogie-dafif` record specs. Print compact views of ARINC 424 records from either ARINC 424 XML
+or legacy fixed-width (132-column) text, or of DAFIF 8.1 records from a DAFIF zip or extracted folder:
 
 ```shell
 boogie -f file.xml -c Airport -i KBOS
 boogie -f cifp-2101.dat -s 19 -c Airport -i KBOS
+boogie -f DAFIF8_1_2601.zip -c Airport -i KBOS
 ```
 
 Fixed-width text is parsed as ARINC 424 Supplement 22 unless `-s` says otherwise. **The FAA CIFP is
@@ -82,12 +83,12 @@ Clear `cliRevision` whenever the Boogie version changes. Tag each release `v<ver
 
 | Option | Meaning |
 | --- | --- |
-| `-f`, `--file` | Required input file; use `-` for standard input. XML or text is detected from the content, and gzip input is decompressed. |
+| `-f`, `--file` | Required input file, or a DAFIF zip or folder (see [DAFIF](#dafif)); use `-` for standard input. XML or text is detected from the content, and gzip input is decompressed. |
 | `-c`, `--class` | Required record class, case-insensitive. `-r`/`--record` is accepted as an alias. |
 | `-i`, `--id` | Exact, case-insensitive identifier match (see below). |
-| `-s`, `--supplement` | ARINC 424 supplement used to parse text: `18`–`22` (or `V18`–`V22`), or the `_NAV`/`_AIRSPACE` variants such as `V22_NAV`. Defaults to `V22`. Use `19` for the FAA CIFP; see [Reading behavior](#reading-behavior). Ignored for XML. |
+| `-s`, `--supplement` | ARINC 424 supplement used to parse text: `18`–`22` (or `V18`–`V22`), or the `_NAV`/`_AIRSPACE` variants such as `V22_NAV`. Defaults to `V22`. Use `19` for the FAA CIFP; see [Reading behavior](#reading-behavior). Ignored for XML and DAFIF. |
 | `-n`, `--limit` | Positive maximum number of matches to print. |
-| `--list-records` | List the XML classes and the text classes for the `-s` supplement. |
+| `--list-records` | List the XML classes, the text classes for the `-s` supplement, and the DAFIF classes. |
 | `-v`, `--version` | Show the CLI version and the `boogie-arinc` version it was built with, e.g. `boogie 8.1.0-1 (boogie-arinc 8.1.0)`. |
 | `-h`, `--help` | Show usage. |
 
@@ -125,6 +126,62 @@ are shown raw and marked `(unparsed)`.
 example, `-c Waypoint -i KBOS` lists KBOS terminal waypoints, and `-c Approach -i I04R` lists
 I04R at every airport.
 
+## DAFIF
+
+Pass a DAFIF 8.1 release as `-f`, either the zip as distributed (e.g. `DAFIF8_1_2601.zip`, read without
+extracting it) or an extracted folder. A view reads only the files it needs and joins them, e.g. an airport
+from `ARPT/ARPT.TXT` with its runways from `ARPT/RWY.TXT` and procedure names from `TRM/TRM_PAR.TXT`.
+
+Files are found the same way in a zip or a folder, following the release layout:
+
+- Current data is read from `DAFIFT/<GROUP>/<FILE>.TXT`, wherever the `DAFIFT` folder is: below `DAFIF8_1`, below
+  a renamed top folder such as `DAFIF8_1_2601`, or at the top. So `-f` can name the zip, the `DAFIF8_1` folder,
+  its `DAFIFT` folder or a folder containing either.
+- Without a `DAFIFT` folder, files are found at `<GROUP>/<FILE>.TXT` or as `<FILE>.TXT` directly, e.g. a folder
+  holding `ARPT.TXT`, `RWY.TXT` and `TRM_PAR.TXT`.
+- Same-named files in the `T_TRANS` (changes since the last cycle) and heliport (`HLPT`, `TRMH`, `SUPPH`) folders
+  are never read in place of current data.
+- Names match without regard to case. Folders are searched six levels deep.
+
+ZIP archives are read only as DAFIF releases, and only from a file, not from standard input.
+
+```text
+$ boogie -f DAFIF8_1_2601.zip -c Approach -i KBOS/I04R
+KBOS I04R — Approach: ILS RW04R (8 legs)
+  Transition GOSHI (type A, approach transition)
+    010 IF GOSHI  alt 6000
+    020 TF WINNI  alt +4000  nav IBOS 214.7°/16.9 NM
+  Common route (type I, ILS)
+    010 IF WINNI  alt J4000/1700  nav IBOS 214.7°/16.9 NM
+    020 CF NABBO  crs 34.7°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM
+    ...
+```
+
+| Class | Files | `-i` matches |
+| --- | --- | --- |
+| `Airport` | `ARPT`, `RWY`, `TRM_PAR` | ICAO code, DAFIF identifier (e.g. `US05375`) or FAA/host identifier (e.g. `BOS`) |
+| `Runway` | `ARPT`, `RWY` | the airport, or `AIRPORT/04R`, `AIRPORT/RW04R` |
+| `Ils` (`Localizer`) | `ARPT`, `ILS` | the airport, the component's identifier (e.g. `IBOS`), or `AIRPORT/04R` |
+| `Navaid` | `NAV` | navaid identifier |
+| `Waypoint` | `WPT` | waypoint identifier, its ICAO code (the airport, for terminal waypoints), or `ICAO/IDENTIFIER` |
+| `Airway` | `ATS` | route identifier |
+| `Sid`, `Star`, `Approach`, `Procedure` | `TRM_SEG` | procedure code (e.g. `I04R`), the airport, or `AIRPORT/CODE` |
+| `Boundary` | `BDRY_PAR`, `BDRY` | boundary identifier or name |
+| `Suas` | `SUAS_PAR`, `SUAS` | special use airspace identifier or name |
+
+Any DAFIF file name, such as `TRM_PAR`, `ADD_RWY` or `ATS`, prints every populated field of each line and
+matches its first field or ICAO code. DAFIF identifiers are not unique worldwide (several countries have a
+`J75`), so qualify by airport where you can, or use `-n`.
+
+Lines are split by the field order of `boogie-dafif`'s record specs without its per-field validation, so a
+malformed value is shown as it is rather than hiding the record. Coded values such as navaid, boundary and
+special use airspace types are shown with their meaning, frequencies in MHz or kHz, and magnetic variation in
+decimal degrees. DAFIF's `U` (unknown) is shown as missing. Heliport files (`HLPT`, `TRMH`, `SUPPH`) and the
+`T_TRANS` change files are not read.
+
+DAFIF is distribution-restricted, so this repository's DAFIF tests build a small synthetic folder instead of
+including DAFIF data.
+
 ## Reading behavior
 
 Text is streamed and only primary records of the selected class are parsed, using the
@@ -139,8 +196,8 @@ long are skipped and counted on standard error.
 
 XML is read with the JDK's StAX parser rather than `boogie-xml`, without XSD validation or
 reference resolution, buffering one selected record subtree at a time, so incomplete or invalid
-records are still shown. The views follow Boogie's v23_4 XML model. EXI and ZIP input are
-not supported.
+records are still shown. The views follow Boogie's v23_4 XML model. EXI input is not supported,
+and ZIP archives are read only as DAFIF releases.
 
 Record output goes to standard output; diagnostics go to standard error. Exit codes are `0`
 for success (including no matches), `1` for input/output or XML errors, and `2` for invalid

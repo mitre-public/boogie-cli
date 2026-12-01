@@ -28,16 +28,17 @@ public final class BoogieCli {
   private static final String HELP = """
       Usage: boogie -f FILE -c CLASS [-i IDENTIFIER] [-s SUPPLEMENT] [-n COUNT]
 
-      Print compact views of ARINC 424 records from XML or legacy fixed-width text.
-      The format is detected from the content; gzip-compressed input is accepted.
+      Print compact views of ARINC 424 records from XML or legacy fixed-width text, or of DAFIF 8.1
+      records from a DAFIF zip or extracted folder. The format is detected from the content;
+      gzip-compressed input is accepted.
 
-        -f, --file FILE              Input file; use - for standard input
+        -f, --file FILE              Input file, DAFIF zip or folder, or - for standard input
         -c, --class CLASS            Record class, e.g. Airport, Runway, Approach (case-insensitive)
         -i, --id IDENTIFIER          Exact identifier match (case-insensitive)
         -s, --supplement SUPPLEMENT  ARINC 424 supplement for text files, e.g. 19 or V22_NAV (default V22;
                                      use 19 for FAA CIFP)
         -n, --limit COUNT            Stop after COUNT matches
-            --list-records          List record classes for XML and for the text supplement
+            --list-records          List record classes for XML, the text supplement and DAFIF
         -h, --help                  Show this help
         -v, --version               Show the boogie and boogie-arinc versions
 
@@ -45,6 +46,7 @@ public final class BoogieCli {
         boogie -f file.xml -c Airport -i KBOS
         boogie -f cifp.dat -s 19 -c Approach -i KBOS
         boogie -f LidoMIT.dat.gz -c Airway -i J75
+        boogie -f DAFIF8_1_2601.zip -c Approach -i KBOS/I04R
         cat file.xml | boogie -f - -c Waypoint -n 5
 
       -i also matches a record's airport or AIRPORT/IDENTIFIER, so -c Runway -i KBOS lists KBOS
@@ -95,6 +97,7 @@ public final class BoogieCli {
     if (options.listRecords) {
       stdout.println("XML: " + String.join(", ", RecordSummary.PROFILES) + " (other element names: generic view)");
       stdout.println("Text (" + options.version + "): " + String.join(", ", ArincTextReader.classes(options.version)));
+      stdout.println("DAFIF: " + String.join(", ", DafifReader.classes()));
       return stdout.checkError() ? 1 : 0;
     }
 
@@ -102,7 +105,11 @@ public final class BoogieCli {
       if (options.file.equals("-")) {
         return view(stdin, options, stdout, stderr);
       }
-      try (InputStream input = Files.newInputStream(Path.of(options.file))) {
+      Path path = Path.of(options.file);
+      if (Files.isDirectory(path) || (Files.isRegularFile(path) && DafifSource.isZip(path))) {
+        return viewDafif(path, options, stdout, stderr);
+      }
+      try (InputStream input = Files.newInputStream(path)) {
         return view(input, options, stdout, stderr);
       }
     } catch (ArincTextReader.UnknownClassException e) {
@@ -173,6 +180,37 @@ public final class BoogieCli {
         + " (boogie-arinc " + properties.getProperty("boogieVersion", "unknown") + ")";
   }
 
+  /**
+   * Shows DAFIF records from a folder or zip archive. ZIP archives are read only as DAFIF releases.
+   */
+  private static int viewDafif(Path path, Options options, PrintStream stdout, PrintStream stderr)
+      throws IOException {
+    DafifReader.Selection selection = DafifReader.select(options.record);
+    boolean folder = Files.isDirectory(path);
+    long[] matches = {0};
+    try (DafifSource source = folder ? DafifSource.folder(path) : DafifSource.zip(path)) {
+      if (!source.isDafif()) {
+        stderr.println("boogie: " + RecordSummary.clean(path.toString()) + (folder
+            ? " is a folder but holds no DAFIF files (expected DAFIFT/ARPT/ARPT.TXT or similar)."
+            : " is a ZIP archive but holds no DAFIF files; ZIP archives are read only as DAFIF releases."));
+        return 1;
+      }
+      DafifReader.read(source, selection, options.identifier,
+          record -> print(DafifSummary.format(record), matches, options, stdout));
+    }
+
+    if (stdout.checkError()) {
+      stderr.println("boogie: could not write output.");
+      return 1;
+    }
+    if (matches[0] == 0) {
+      stderr.println("boogie: no matching " + selection.label() + " records"
+          + (options.identifier == null ? "" : " for identifier " + RecordSummary.clean(options.identifier))
+          + " in DAFIF.");
+    }
+    return 0;
+  }
+
   private static boolean print(String text, long[] matches, Options options, PrintStream stdout) {
     if (matches[0] > 0) {
       stdout.println();
@@ -195,7 +233,7 @@ public final class BoogieCli {
       return new BufferedInputStream(new GZIPInputStream(input, 1 << 16), 1 << 16);
     }
     if (magic.length == 4 && Arrays.equals(magic, new byte[] {'P', 'K', 3, 4})) {
-      throw new IOException("ZIP archives are not supported; extract the file first.");
+      throw new IOException("ZIP archives are read only as DAFIF releases given with -f FILE, not from standard input.");
     }
     return input;
   }

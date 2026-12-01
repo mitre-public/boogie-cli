@@ -25,6 +25,7 @@ application {
 
 dependencies {
     implementation(libs.boogie.arinc)
+    implementation(libs.boogie.dafif)
     // boogie-arinc logs through SLF4J; a command-line viewer keeps stderr for its own diagnostics.
     runtimeOnly(libs.slf4j.nop)
 

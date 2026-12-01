@@ -5,6 +5,7 @@ slf4j = "2.0.18"
 
 [libraries]
 boogie-arinc = { module = "org.mitre.boogie:boogie-arinc", version.ref = "boogie" }
+boogie-dafif = { module = "org.mitre.boogie:boogie-dafif", version.ref = "boogie" }
 
 slf4j-nop = { module = "org.slf4j:slf4j-nop", version.ref = "slf4j" }
 
