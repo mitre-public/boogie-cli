@@ -114,9 +114,9 @@ class ArincXmlCliTest {
   @Test
   void printsSharedRecordsIdenticallyInBothFormats() {
     Result xmlRunway = run(XML, "-f", "-", "-c", "Runway", "-i", "KBOS/RW04R");
-    Result textRunway = run(TEXT, "-f", "-", "-s", "V18", "-c", "Runway", "-i", "KBOS/RW04R");
+    Result textRunway = run(TEXT, "-f", "-", "-s", "V19", "-c", "Runway", "-i", "KBOS/RW04R");
     Result xmlApproach = run(XML, "-f", "-", "-c", "Approach", "-i", "KBOS/I04R");
-    Result textApproach = run(TEXT, "-f", "-", "-s", "V18", "-c", "Approach", "-i", "KBOS/I04R");
+    Result textApproach = run(TEXT, "-f", "-", "-s", "V19", "-c", "Approach", "-i", "KBOS/I04R");
 
     // The text fixture is ARINC 424-18; parsed as V22 it would lose the runway TCH and the J altitude descriptor.
     // It holds four I04R legs. The XML moves the glide slope intercept from the leg's J altitude

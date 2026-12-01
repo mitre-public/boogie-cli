@@ -21,7 +21,7 @@ import org.mitre.tdp.boogie.arinc.ArincVersion;
 public final class BoogieCli {
 
   /**
-   * Version used for fixed-width text when {@code -v} is omitted. V22 also reads most older files, as its fields are a superset.
+   * Supplement used for fixed-width text when {@code -s} is omitted. V22 also reads most older files, as its fields are a superset.
    */
   static final ArincVersion DEFAULT_VERSION = ArincVersion.V22;
 
@@ -34,7 +34,8 @@ public final class BoogieCli {
         -f, --file FILE              Input file; use - for standard input
         -c, --class CLASS            Record class, e.g. Airport, Runway, Approach (case-insensitive)
         -i, --id IDENTIFIER          Exact identifier match (case-insensitive)
-        -s, --supplement SUPPLEMENT  ARINC 424 supplement for text files, e.g. 18 or V22_NAV (default V22)
+        -s, --supplement SUPPLEMENT  ARINC 424 supplement for text files, e.g. 19 or V22_NAV (default V22;
+                                     use 19 for FAA CIFP)
         -n, --limit COUNT            Stop after COUNT matches
             --list-records          List record classes for XML and for the text supplement
         -h, --help                  Show this help
@@ -42,7 +43,7 @@ public final class BoogieCli {
 
       Examples:
         boogie -f file.xml -c Airport -i KBOS
-        boogie -f cifp.dat -s 18 -c Approach -i KBOS
+        boogie -f cifp.dat -s 19 -c Approach -i KBOS
         boogie -f LidoMIT.dat.gz -c Airway -i J75
         cat file.xml | boogie -f - -c Waypoint -n 5
 

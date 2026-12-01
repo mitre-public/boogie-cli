@@ -17,7 +17,7 @@ import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
 
 /**
- * Fixed-width ARINC 424 input, using KBOS lines from the FAA CIFP 2101 cycle (ARINC 424-18).
+ * Fixed-width ARINC 424 input, using KBOS lines from the FAA CIFP 2101 cycle (ARINC 424-19).
  */
 class ArincTextCliTest {
 
@@ -25,7 +25,7 @@ class ArincTextCliTest {
 
   @Test
   void summarizesAnAirportWithItsRunwaysAndProcedures() {
-    Result result = run(CIFP, "-f", "-", "-s", "V18", "-c", "Airport", "-i", "KBOS");
+    Result result = run(CIFP, "-f", "-", "-s", "V19", "-c", "Airport", "-i", "KBOS");
 
     assertAll(
         () -> assertEquals(0, result.status()),
@@ -40,14 +40,14 @@ class ArincTextCliTest {
 
   @Test
   void matchesAnAirportByIataCodeWithoutCaseSensitivity() {
-    Result result = run(CIFP, "-f", "-", "-s", "18", "-c", "airport", "-i", "bos");
+    Result result = run(CIFP, "-f", "-", "-s", "19", "-c", "airport", "-i", "bos");
 
     assertTrue(result.out().startsWith("KBOS — "), result.out());
   }
 
   @Test
   void groupsProcedureLegsByTransition() {
-    Result result = run(CIFP, "-f", "-", "-s", "V18", "-c", "Approach", "-i", "KBOS/I04R");
+    Result result = run(CIFP, "-f", "-", "-s", "V19", "-c", "Approach", "-i", "KBOS/I04R");
 
     assertAll(
         () -> assertEquals(0, result.status()),
