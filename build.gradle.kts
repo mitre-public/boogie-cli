@@ -59,7 +59,10 @@ tasks.jar {
 }
 
 tasks.test {
-    useJUnitPlatform()
+    // Integration tests read real data sets; run them with the integration task.
+    useJUnitPlatform {
+        excludeTags("INTEGRATION")
+    }
     systemProperty("boogie.expectedVersion", project.version.toString())
     systemProperty("boogie.expectedBoogieVersion", libs.versions.boogie.get())
     testLogging {
@@ -127,4 +130,40 @@ tasks.register<Delete>("uninstall") {
             Files.delete(path)
         }
     }
+}
+
+// Smoke tests run the installed command against real data: public CIFP and XML samples from mitre-public/boogie, and,
+// with access, the private mitre-tdp/boogie-test data. -PsmokeData chooses the data directory (default build/smoke-data).
+val smokeData: String = providers.gradleProperty("smokeData").orNull?.takeIf { it.isNotBlank() }
+    ?: layout.buildDirectory.dir("smoke-data").get().asFile.path
+
+val fetchSmokeData = tasks.register<Exec>("fetchSmokeData") {
+    group = "verification"
+    description = "Downloads the smoke test data into $smokeData, skipping files already there."
+    commandLine("bash", ".github/scripts/fetch-smoke-data.sh", smokeData)
+}
+
+tasks.register<Test>("integration") {
+    group = "verification"
+    description = "Runs the INTEGRATION-tagged tests over the complete data sets in $smokeData."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform {
+        includeTags("INTEGRATION")
+    }
+    dependsOn(fetchSmokeData)
+    systemProperty("boogie.smokeData", smokeData)
+    maxHeapSize = "1g"
+    testLogging {
+        events("passed", "skipped", "failed")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}
+
+tasks.register<Exec>("smoke") {
+    group = "verification"
+    description = "Runs the installed boogie command against real data in $smokeData."
+    dependsOn(tasks.installDist, fetchSmokeData)
+    commandLine("bash", ".github/scripts/smoke.sh", layout.buildDirectory.file("install/boogie/bin/boogie").get().asFile.path,
+        smokeData)
 }

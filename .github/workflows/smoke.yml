@@ -1,0 +1,48 @@
+name: real data
+
+# Smoke tests run the installed boogie command against real data, and integration tests check whole files in-process:
+# public CIFP and XML samples from mitre-public/boogie, and the private Lido and DAFIF data in mitre-tdp/boogie-test,
+# read with the same deploy key boogie's own workflows use.
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      # Secrets are unavailable to pull requests from forks; their tests skip the private data.
+      HAS_TEST_DATA_KEY: ${{ secrets.BOOGIE_TESTS_PRIVATE_KEYS != '' }}
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Private test data
+      if: env.HAS_TEST_DATA_KEY == 'true'
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        repository: 'mitre-tdp/boogie-test'
+        ssh-key: ${{ secrets.BOOGIE_TESTS_PRIVATE_KEYS }}
+        # Pinned like the public data in .github/scripts/fetch-smoke-data.sh; update both together.
+        ref: 078c9eeb026fd099aa1034a24680a2776f67cdcb
+        lfs: true
+        path: build/smoke-data/boogie-test
+
+    - name: Set up JDK 17
+      uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
+
+    - name: Smoke and integration tests
+      env:
+        SMOKE_REQUIRE_PRIVATE: ${{ env.HAS_TEST_DATA_KEY == 'true' && '1' || '0' }}
+      run: ./gradlew smoke integration

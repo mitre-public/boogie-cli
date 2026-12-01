@@ -49,8 +49,8 @@ from those records in the same input:
 
 - **ARINC 424 text:** a leg names its fix by identifier, ICAO region, and section and subsection (e.g.
   `GOSHI K6 PC`, a KBOS terminal waypoint), and a procedure leg names its recommended navaid the same way
-  (e.g. `IBOS K6 PI`, a localizer). These are matched against waypoint, VHF navaid, NDB, localizer, runway,
-  airport and heliport records. Anything not found that way, including an airway leg's navaid, which has
+  (e.g. `IBOS K6 PI`, a localizer). These are matched against waypoint, VHF navaid, NDB, localizer, GLS,
+  runway, helipad (from V21), airport and heliport records. Anything not found that way, including an airway leg's navaid, which has
   no section, is matched by identifier and region alone when that is unambiguous.
 - **ARINC 424 XML:** a leg's `fixRef` and `recNavaidRef` are matched to the `referenceId` of the elements
   that define them, using each element's `location`.
@@ -212,15 +212,21 @@ parse under a newer version, but fields whose layout changed are silently lost: 
 CIFP (ARINC 424-19) as V22 and runway threshold crossing heights and some procedure altitude
 descriptors disappear, so pass `-s 19` for it. Airway and procedure legs are grouped while they are contiguous, as they are
 in sorted ARINC 424 files. An airport view waits until the end of the input, because its
-runway and procedure records follow it. Procedures are shown when their airport's records end,
-since its runways, localizers and terminal NDBs follow its procedures; airways are shown as they are read,
-since navaids and enroute waypoints come first. Selected-class lines that are not 132 characters
+runway and procedure records follow it. Selected-class lines that are not 132 characters
 long are skipped and counted on standard error.
+
+Airway and procedure views need fixes and navaids that can appear anywhere in the input: an airport's
+runways and localizers follow its procedures, and files sorted by customer area list Canadian procedures
+before the US enroute waypoints they use. A file given with `-f` is therefore read twice, first indexing
+only fixes and navaids, so each airway or procedure is shown as soon as it ends. Standard input can be
+read only once, so there an airway or procedure is held until all its fixes have been read, along with
+any matches after it to keep file order; anything still unresolved is shown at the end of the input.
 
 XML is read with the JDK's StAX parser rather than `boogie-xml`, without XSD validation,
 buffering one selected record subtree at a time, so incomplete or invalid records are still shown.
-The only references resolved are fix coordinates: fixes are often defined after the legs that use
-them, so procedure and airway views are shown at the end of the document. The views follow Boogie's v23_4 XML model. EXI input is not supported,
+The only references resolved are fix and navaid coordinates. Fixes are often defined after the legs
+that use them, so procedure and airway views of a file read it twice, first indexing coordinates; from
+standard input, they are shown at the end of the document. The views follow Boogie's v23_4 XML model. EXI input is not supported,
 and ZIP archives are read only as DAFIF releases.
 
 Record output goes to standard output; diagnostics go to standard error. Exit codes are `0`
@@ -231,6 +237,34 @@ arguments, including a class the chosen ARINC 424 supplement does not define.
 
 Run the tests with `./gradlew test`. The CLI is not published to Maven Central or any other Maven
 repository; distribute it with `install`, `installDist`, `distZip` or `distTar`.
+
+### Real-data tests
+
+Two suites read complete real data sets, which `./gradlew test` does not:
+
+- `./gradlew smoke` runs the installed `boogie` command, as users get it, and checks exit codes and known
+  output lines, e.g. that FAA CIFP, Lido and DAFIF all place GOSHI and the IBOS localizer at the same
+  coordinates. The checks are in `.github/scripts/smoke.sh`.
+- `./gradlew integration` runs the `INTEGRATION`-tagged JUnit tests in `IntegrationTest`, which check whole
+  files in-process: every procedure and airway leg in CIFP, the Lido world file and DAFIF has its fix's and
+  navaid's coordinates (the Lido US extract misses only foreign records it lacks); every view reads all of
+  CIFP and DAFIF without error; and a file read in two passes prints exactly what standard input prints.
+
+Both use the data `.github/scripts/fetch-smoke-data.sh` puts in `build/smoke-data` (choose another
+directory with `-PsmokeData=DIR`), skipping files already there:
+
+| Data | Source | Access |
+| --- | --- | --- |
+| FAA CIFP 2101 (`cifp-2101.dat.gz`), randomized v23_4 XML (`gibberish-sample.xml`) | `mitre-public/boogie` LFS, pinned to a commit | public |
+| Lido 424-22 world file and US extract, DAFIF 2601 zip and a flat DAFIF subset | `mitre-tdp/boogie-test`, pinned to a commit | SSH access to that repository |
+
+Without access to `mitre-tdp/boogie-test`, its checks are skipped. Update the expected lines in both suites
+and the pinned commits together when the data changes.
+
+The `real data` workflow (`.github/workflows/smoke.yml`) runs both on every push and pull request. It reads `mitre-tdp/boogie-test` with the
+`BOOGIE_TESTS_PRIVATE_KEYS` secret, an SSH deploy key for that repository, and then requires those checks
+to pass (`SMOKE_REQUIRE_PRIVATE=1`). Without the secret, as for pull requests from forks, only the public
+checks run.
 
 `src/test/resources/kbos-cifp-2101.xml` contains KBOS and its related data from the FAA CIFP 2101 cycle (`boogie-xml/src/test/resources/cifp-2101.dat.gz` in the Boogie repository),
 converted with Boogie's `CifpXmlFixture` to the v23_4 JAXB model. It includes all supported KBOS terminal

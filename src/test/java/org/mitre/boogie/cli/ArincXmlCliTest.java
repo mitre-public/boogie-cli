@@ -12,9 +12,12 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * ARINC 424 XML input, using KBOS and its referenced records converted from the FAA CIFP 2101 cycle. The text fixture holds
@@ -135,7 +138,7 @@ class ArincXmlCliTest {
   }
 
   @Test
-  void showsAirwayFixCoordinatesDefinedLaterInTheDocument() {
+  void showsAirwayFixCoordinatesDefinedLaterInTheDocument(@TempDir Path temp) throws IOException {
     String xml = """
         <AeroPublication>
           <enrouteAirways>
@@ -167,6 +170,8 @@ class ArincXmlCliTest {
     Result j1 = run(xml.getBytes(StandardCharsets.UTF_8), "-f", "-", "-c", "Airway", "-i", "J1");
     Result j2 = run(xml.getBytes(StandardCharsets.UTF_8), "-f", "-", "-c", "Airway", "-i", "J2");
     Result limited = run(xml.getBytes(StandardCharsets.UTF_8), "-f", "-", "-c", "Airway", "-n", "1");
+    Path file = Files.writeString(temp.resolve("airways.xml"), xml);
+    Result fromFile = run(new byte[0], "-f", file.toString(), "-c", "Airway", "-i", "J1");
 
     assertAll(
         () -> assertEquals("""
@@ -176,7 +181,8 @@ class ArincXmlCliTest {
                 0030 CHARL
             """, j1.out().replace("\r\n", "\n")),
         () -> assertEquals("J2 — 1 fix\n    0010 DELTA\n", j2.out().replace("\r\n", "\n")),
-        () -> assertEquals(List.of("J1 — 3 fixes"), headings(limited), limited.out())
+        () -> assertEquals(List.of("J1 — 3 fixes"), headings(limited), limited.out()),
+        () -> assertEquals(j1.out(), fromFile.out(), "a file is indexed in a first pass instead")
     );
   }
 

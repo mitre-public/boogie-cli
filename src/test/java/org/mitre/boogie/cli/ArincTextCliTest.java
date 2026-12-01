@@ -12,11 +12,14 @@ import java.io.InputStream;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.GZIPOutputStream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /**
  * Fixed-width ARINC 424 input, using KBOS lines from the FAA CIFP 2101 cycle (ARINC 424-19).
@@ -138,6 +141,72 @@ class ArincTextCliTest {
   }
 
   @Test
+  void findsFixesThatFollowInLaterSectionsFromAFileOrStandardInput(@TempDir Path temp) throws IOException {
+    // Terminal waypoints moved to the end, past the navaid section, as files sorted by customer area can place a
+    // procedure's fixes. A file is indexed in a first pass; standard input holds the procedure until they are read.
+    List<String> lines = CIFP_TEXT.lines().toList();
+    List<String> waypoints = lines.stream().filter(line -> line.startsWith("SUSAP KBOSK6C")).toList();
+    List<String> reordered = new ArrayList<>(lines.stream().filter(line -> !waypoints.contains(line)).toList());
+    reordered.addAll(waypoints);
+    Path file = Files.write(temp.resolve("reordered.dat"), text(reordered));
+
+    Result fromFile = run(new byte[0], "-f", file.toString(), "-s", "19", "-c", "Approach", "-i", "KBOS/I04R");
+    Result fromInput = run(text(reordered), "-f", "-", "-s", "19", "-c", "Approach", "-i", "KBOS/I04R");
+
+    assertAll(
+        () -> assertTrue(fromFile.out().contains("010 IF GOSHI  42.036414, -71.163094    alt @6000"), fromFile.out()),
+        () -> assertTrue(fromFile.out().contains("nav IBOS 214.7°/11.9 NM @ 42.382214, -70.996719"), fromFile.out()),
+        () -> assertEquals(fromFile.out(), fromInput.out())
+    );
+  }
+
+  @Test
+  void neverTakesAnotherAirportsRunwayForALegsFix(@TempDir Path temp) throws IOException {
+    // KAAA, earlier in the input, has its own RW04R in region K6. KBOS's RW04R follows its procedures, as runways do,
+    // so when a single pass reaches the end of I04R, whose last leg ends at RW04R, KAAA's is the only RW04R in K6 seen.
+    List<String> lines = new ArrayList<>(CIFP_TEXT.lines().toList());
+    String runway = lines.stream().filter(line -> line.startsWith("SUSAP KBOSK6GRW04R")).findFirst().orElseThrow();
+    String nabbo = lines.stream().filter(line -> line.contains("011NABBOK6PC")).findFirst().orElseThrow();
+    String localizer = lines.stream().filter(line -> line.startsWith("SUSAP KBOSK6IIBOS")).findFirst().orElseThrow();
+    lines.remove(runway);
+    // The localizer the legs name is moved ahead, so the runway is the only reference still unread.
+    lines.remove(localizer);
+    lines.add(lines.indexOf(lines.stream().filter(line -> line.startsWith("SUSAP KBOSK6F")).findFirst().orElseThrow()),
+        localizer);
+    lines.add(1, replace(runway, 7, "KAAA", 33, "N40000000W080000000"));
+    lines.add(lines.indexOf(nabbo) + 1, replace(nabbo, 27, "020", 30, "RW04RK6PG"));
+    // Another approach ends I04R before the runway is read.
+    lines.add(lines.indexOf(nabbo) + 2, replace(nabbo, 14, "R04R  "));
+    lines.add(lines.indexOf(nabbo) + 3, runway);
+    Path file = Files.write(temp.resolve("runways.dat"), text(lines));
+
+    Result fromInput = run(text(lines), "-f", "-", "-s", "19", "-c", "Approach", "-i", "KBOS/I04R");
+    Result fromFile = run(new byte[0], "-f", file.toString(), "-s", "19", "-c", "Approach", "-i", "KBOS/I04R");
+
+    assertAll(
+        () -> assertTrue(fromInput.out().contains("020 CF RW04R  42.354042, -71.010353"), fromInput.out()),
+        () -> assertEquals(fromInput.out(), fromFile.out())
+    );
+  }
+
+  @Test
+  void findsHelipadFixesAndGlsNavaids() {
+    // A synthetic approach leg, copied from the NABBO leg, whose fix is a helipad (PH) and whose recommended navaid is
+    // a GLS station (PT); both record types follow procedures in an airport's records. Helipad records exist from V21.
+    List<String> lines = new ArrayList<>(CIFP_TEXT.lines().toList());
+    String nabbo = lines.stream().filter(line -> line.contains("011NABBOK6PC")).findFirst().orElseThrow();
+    lines.add(replace(nabbo, 14, "J04R  ", 30, "H1   K6PH", 51, "G04RK6", 79, "PT"));
+    lines.add(columns(1, "SUSAP KBOSK6HH1      0S00100100 N42200000W071000000", 124, "00001", 129, "2101"));
+    lines.add(columns(1, "SUSAP KBOSK6TG04R1   020731RW04R", 52, "0350N42210000W071010000", 124, "00002",
+        129, "2101"));
+
+    Result result = run(text(lines), "-f", "-", "-s", "22", "-c", "Approach", "-i", "KBOS/J04R");
+
+    assertTrue(result.out().contains("011 CF H1     42.333333, -71.000000    crs 35°  dist 5 NM  alt +3000"
+        + "  nav G04R 214.7°/11.9 NM @ 42.350000, -71.016667"), result.out());
+  }
+
+  @Test
   void leavesUnknownFixesBlankAndOmitsTheColumnWhenNoFixIsKnown() {
     List<String> lines = CIFP_TEXT.lines().toList();
     Result someKnown = run(text(lines.stream().filter(line -> !line.startsWith("SUSAP KBOSK6CNABBO")).toList()),
@@ -222,6 +291,18 @@ class ArincTextCliTest {
       value.getChars(0, value.length(), line, (Integer) positionsAndValues[i] - 1);
     }
     return new String(line);
+  }
+
+  /**
+   * Replaces text in an ARINC 424 line at 1-based column positions.
+   */
+  private static String replace(String line, Object... positionsAndValues) {
+    char[] chars = line.toCharArray();
+    for (int i = 0; i < positionsAndValues.length; i += 2) {
+      String value = (String) positionsAndValues[i + 1];
+      value.getChars(0, value.length(), chars, (Integer) positionsAndValues[i] - 1);
+    }
+    return new String(chars);
   }
 
   private static byte[] text(List<String> lines) {

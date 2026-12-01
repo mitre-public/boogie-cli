@@ -13,6 +13,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.Properties;
 import java.util.zip.GZIPInputStream;
 import javax.xml.stream.XMLStreamException;
@@ -107,14 +108,15 @@ public final class BoogieCli {
 
     try {
       if (options.file.equals("-")) {
-        return view(stdin, options, stdout, stderr);
+        return view(stdin, null, options, stdout, stderr);
       }
       Path path = Path.of(options.file);
       if (Files.isDirectory(path) || (Files.isRegularFile(path) && DafifSource.isZip(path))) {
         return viewDafif(path, options, stdout, stderr);
       }
       try (InputStream input = Files.newInputStream(path)) {
-        return view(input, options, stdout, stderr);
+        return view(input, () -> decompress(new BufferedInputStream(Files.newInputStream(path))), options, stdout,
+            stderr);
       }
     } catch (ArincTextReader.UnknownClassException e) {
       stderr.println("boogie: " + e.getMessage());
@@ -125,7 +127,14 @@ public final class BoogieCli {
     }
   }
 
-  private static int view(InputStream source, Options options, PrintStream stdout, PrintStream stderr)
+  /**
+   * Shows ARINC 424 XML or text records.
+   *
+   * @param reopen opens the input again, so procedure and airway views can index fixes in a first pass; {@code null}
+   *               for standard input, which is read once
+   */
+  private static int view(InputStream source, ArincTextReader.Opener reopen, Options options, PrintStream stdout,
+      PrintStream stderr)
       throws IOException, XMLStreamException {
     InputStream input = decompress(new BufferedInputStream(source));
     boolean xml = isXml(input);
@@ -133,9 +142,21 @@ public final class BoogieCli {
     long[] matches = {0};
     int malformed = 0;
 
-    if (xml && RecordSummary.hasLegs(options.record)) {
-      // Legs refer to fixes defined anywhere in the document, often after them, so matching procedures and airways are
-      // held until the end of the document and then shown with their fixes' coordinates.
+    if (xml && RecordSummary.hasLegs(options.record) && reopen != null) {
+      // Legs refer to fixes defined anywhere in the document, often after them, so fixes are indexed in a first pass.
+      Map<String, String> locations = new HashMap<>();
+      try (InputStream first = reopen.open()) {
+        XmlRecordReader.read(first, Set.of(), locations, (record, port) -> true);
+      }
+      XmlRecordReader.read(input, RecordSummary.elementNames(options.record), (record, port) -> {
+        if (!RecordSummary.matches(record, port, options.identifier)) {
+          return true;
+        }
+        return print(RecordSummary.format(record, port, locations), matches, options, stdout);
+      });
+    } else if (xml && RecordSummary.hasLegs(options.record)) {
+      // Standard input is read once, so matching procedures and airways are held until the end of the document, by
+      // when every fix has been seen.
       Map<String, String> locations = new HashMap<>();
       List<Map.Entry<XmlElement, String>> held = new ArrayList<>();
       XmlRecordReader.read(input, RecordSummary.elementNames(options.record), locations, (record, port) -> {
@@ -159,6 +180,7 @@ public final class BoogieCli {
     } else {
       malformed = ArincTextReader.read(
           input,
+          reopen,
           options.version,
           selection,
           options.identifier,
@@ -243,7 +265,7 @@ public final class BoogieCli {
    * Unwraps gzip input while preserving support for {@link InputStream#mark(int)} and {@link InputStream#reset()} during
    * format detection.
    */
-  private static InputStream decompress(BufferedInputStream input) throws IOException {
+  static InputStream decompress(BufferedInputStream input) throws IOException {
     input.mark(4);
     byte[] magic = input.readNBytes(4);
     input.reset();

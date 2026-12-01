@@ -19,8 +19,8 @@ import org.mitre.tdp.boogie.arinc.RecordSpec;
  * <p>
  * A leg names its fix by identifier, ICAO region, and section and subsection, e.g. {@code GOSHI K6 PC} for a terminal
  * waypoint, plus its own airport for terminal fixes; procedure legs name their recommended navaid the same way, e.g.
- * {@code IBOS K6 PI} for a localizer. Waypoints, VHF navaids, NDBs, localizers, runways, airports and heliports are
- * indexed under the same key. A fix or navaid not found that way, such as an airway leg's navaid, which has no section,
+ * {@code IBOS K6 PI} for a localizer. Waypoints, VHF navaids, NDBs, localizers, GLS stations, runways, helipads,
+ * airports and heliports are indexed under the same key. A fix or navaid not found that way, such as an airway leg's navaid, which has no section,
  * is looked up by identifier and region alone, when that is unambiguous.
  */
 final class ArincFixIndex {
@@ -30,14 +30,17 @@ final class ArincFixIndex {
   /**
    * Indexed specs and the fields holding each one's identifier, ICAO region, latitude and longitude.
    */
-  private static final Map<String, List<String>> FIELDS = Map.of(
-      "Waypoint", List.of("waypointIdentifier", "waypointIcaoRegion", "latitude", "longitude"),
-      "VhfNavaid", List.of("vhfIdentifier", "vhfIcaoRegion", "latitude", "longitude"),
-      "NdbNavaid", List.of("ndbIdentifier", "ndbIcaoRegion", "latitude", "longitude"),
-      "LocalizerGlideSlope", List.of("localizerIdentifier", "airportIcaoRegion", "localizerLatitude", "localizerLongitude"),
-      "Runway", List.of("runwayIdentifier", "airportIcaoRegion", "latitude", "longitude"),
-      "Airport", List.of("airportIdentifier", "airportIcaoRegion", "latitude", "longitude"),
-      "Heliport", List.of("heliportIdentifier", "heliportIcaoRegion", "latitude", "longitude")
+  private static final Map<String, List<String>> FIELDS = Map.ofEntries(
+      Map.entry("Waypoint", List.of("waypointIdentifier", "waypointIcaoRegion", "latitude", "longitude")),
+      Map.entry("VhfNavaid", List.of("vhfIdentifier", "vhfIcaoRegion", "latitude", "longitude")),
+      Map.entry("NdbNavaid", List.of("ndbIdentifier", "ndbIcaoRegion", "latitude", "longitude")),
+      Map.entry("LocalizerGlideSlope",
+          List.of("localizerIdentifier", "airportIcaoRegion", "localizerLatitude", "localizerLongitude")),
+      Map.entry("GnssLandingSystem", List.of("glsRefPathIdentifier", "airportIcaoRegion", "latitude", "longitude")),
+      Map.entry("Helipad", List.of("helipadIdentifier", "icaoCode", "latitude", "longitude")),
+      Map.entry("Runway", List.of("runwayIdentifier", "airportIcaoRegion", "latitude", "longitude")),
+      Map.entry("Airport", List.of("airportIdentifier", "airportIcaoRegion", "latitude", "longitude")),
+      Map.entry("Heliport", List.of("heliportIdentifier", "heliportIcaoRegion", "latitude", "longitude"))
   );
 
   private final List<Indexed> specs = new ArrayList<>();
@@ -68,31 +71,43 @@ final class ArincFixIndex {
   }
 
   /**
-   * Returns the coordinates of a leg's fix, or an empty string if the leg has no fix or it has not been indexed.
+   * Returns the coordinates of a leg's fix, or an empty string if the leg has no fix or it has not been found.
+   *
+   * @param complete whether every record has been indexed, which allows the identifier-and-region fallback
    */
-  String locate(ArincRecord leg) {
+  String locate(ArincRecord leg, boolean complete) {
     return locate(leg, raw(leg, "fixIdentifier"), raw(leg, "fixIcaoRegion"),
-        raw(leg, "fixSectionCode"), raw(leg, "fixSubSectionCode"));
+        raw(leg, "fixSectionCode"), raw(leg, "fixSubSectionCode"), complete);
   }
 
   /**
-   * Returns the coordinates of a leg's recommended navaid, or an empty string if it has none or it has not been indexed.
+   * Returns the coordinates of a leg's recommended navaid, or an empty string if it has none or it has not been found.
+   *
+   * @param complete whether every record has been indexed, which allows the identifier-and-region fallback
    */
-  String locateNavaid(ArincRecord leg) {
+  String locateNavaid(ArincRecord leg, boolean complete) {
     return locate(leg, raw(leg, "recommendedNavaidIdentifier"), raw(leg, "recommendedNavaidIcaoRegion"),
-        raw(leg, "recommendedNavaidSectionCode"), raw(leg, "recommendedNavaidSubSectionCode"));
+        raw(leg, "recommendedNavaidSectionCode"), raw(leg, "recommendedNavaidSubSectionCode"), complete);
   }
 
-  private String locate(ArincRecord leg, String identifier, String region, String section, String subsection) {
+  /**
+   * Looks a reference up by its full key, falling back to identifier and region only where that cannot pick the wrong
+   * record: never for an airport's or heliport's own records (runways, terminal waypoints, localizers), which share
+   * identifiers such as RW12 across airports; for other records only once all are indexed, so a later exact match is
+   * not missed; and always for references without a section, such as an airway leg's navaid, which have no other key.
+   */
+  private String locate(ArincRecord leg, String identifier, String region, String section, String subsection,
+      boolean complete) {
     if (identifier.isEmpty()) {
       return "";
     }
-    String port = section.equals("P") || section.equals("H") ? raw(leg, "airportIdentifier") : "";
+    boolean terminal = section.equals("P") || section.equals("H");
+    String port = terminal ? raw(leg, "airportIdentifier") : "";
     String location = section.isEmpty() ? null : locations.get(key(section + subsection, port, identifier, region));
-    if (location == null) {
+    if (location == null && (section.isEmpty() || (complete && !terminal))) {
       location = byIdentifier.getOrDefault(identifier + "|" + region, AMBIGUOUS);
     }
-    return location;
+    return location == null ? "" : location;
   }
 
   private void add(Indexed indexed, ArincRecord record) {
@@ -110,7 +125,7 @@ final class ArincFixIndex {
         + raw(record, "terminalSubSectionCode");
     String port = "";
     if (section.equals("P") || section.equals("H")) {
-      port = raw(record, "airportIdentifier").isEmpty() ? raw(record, "heliportIdentifier") : raw(record, "airportIdentifier");
+      port = raw(record, "airportIdentifier") + raw(record, "heliportIdentifier") + raw(record, "airportOrHeliportIdentifier");
     }
     locations.put(key(section + subsection, port, identifier, region), location);
     byIdentifier.merge(identifier + "|" + region, location, (a, b) -> a.equals(b) ? a : AMBIGUOUS);
