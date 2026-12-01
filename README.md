@@ -85,6 +85,7 @@ Clear `cliRevision` whenever the Boogie version changes. Tag each release `v<ver
 | `-v`, `--arinc-version` | ARINC 424 version used to parse text: `V18`–`V22`, the `_NAV`/`_AIRSPACE` variants, or just `18`. Defaults to `V22`; see [Reading behavior](#reading-behavior). Ignored for XML. |
 | `-n`, `--limit` | Positive maximum number of matches to print. |
 | `--list-records` | List the XML classes and the text classes for the `-v` version. |
+| `--version` | Show the CLI version and the `boogie-arinc` version it was built with, e.g. `boogie 8.1.0-1 (boogie-arinc 8.1.0)`. |
 | `-h`, `--help` | Show usage. |
 
 ```shell

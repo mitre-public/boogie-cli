@@ -9,6 +9,7 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Locale;
+import java.util.Properties;
 import java.util.zip.GZIPInputStream;
 import javax.xml.stream.XMLStreamException;
 
@@ -37,6 +38,7 @@ public final class BoogieCli {
         -n, --limit COUNT            Stop after COUNT matches
             --list-records          List record classes for XML and for the text version
         -h, --help                  Show this help
+            --version               Show the boogie and boogie-arinc versions
 
       Examples:
         boogie -f file.xml -c Airport -i KBOS
@@ -83,6 +85,10 @@ public final class BoogieCli {
 
     if (options.help) {
       stdout.print(HELP);
+      return stdout.checkError() ? 1 : 0;
+    }
+    if (options.showVersion) {
+      stdout.println(version());
       return stdout.checkError() ? 1 : 0;
     }
     if (options.listRecords) {
@@ -149,6 +155,23 @@ public final class BoogieCli {
     return 0;
   }
 
+  /**
+   * Returns {@code boogie VERSION (boogie-arinc VERSION)}, read from the {@code version.properties} resource the build
+   * generates.
+   */
+  static String version() {
+    Properties properties = new Properties();
+    try (InputStream input = BoogieCli.class.getResourceAsStream("version.properties")) {
+      if (input != null) {
+        properties.load(input);
+      }
+    } catch (IOException e) {
+      // Report the version as unknown rather than failing.
+    }
+    return "boogie " + properties.getProperty("version", "unknown")
+        + " (boogie-arinc " + properties.getProperty("boogieVersion", "unknown") + ")";
+  }
+
   private static boolean print(String text, long[] matches, Options options, PrintStream stdout) {
     if (matches[0] > 0) {
       stdout.println();
@@ -200,7 +223,7 @@ public final class BoogieCli {
   }
 
   private record Options(String file, String record, String identifier, long limit, ArincVersion version, boolean help,
-      boolean listRecords) {
+      boolean showVersion, boolean listRecords) {
 
     static Options parse(String[] args) {
       String file = null;
@@ -209,12 +232,17 @@ public final class BoogieCli {
       long limit = Long.MAX_VALUE;
       ArincVersion version = DEFAULT_VERSION;
       boolean help = false;
+      boolean showVersion = false;
       boolean listRecords = false;
 
       for (int i = 0; i < args.length; i++) {
         String option = args[i];
         if (option.equals("-h") || option.equals("--help")) {
           help = true;
+          continue;
+        }
+        if (option.equals("--version")) {
+          showVersion = true;
           continue;
         }
         if (option.equals("--list-records")) {
@@ -256,10 +284,10 @@ public final class BoogieCli {
         }
       }
 
-      if (!help && !listRecords && (file == null || record == null)) {
+      if (!help && !showVersion && !listRecords && (file == null || record == null)) {
         throw new IllegalArgumentException("--file and --class are required.");
       }
-      return new Options(file, record, identifier, limit, version, help, listRecords);
+      return new Options(file, record, identifier, limit, version, help, showVersion, listRecords);
     }
 
     /**

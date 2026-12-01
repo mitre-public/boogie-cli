@@ -40,6 +40,17 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
 }
 
+// `boogie --version` reads this resource: the CLI version and the boogie-arinc version it was built against.
+val versionResources = layout.buildDirectory.dir("generated/version-resources")
+val generateVersionResource = tasks.register<WriteProperties>("generateVersionResource") {
+    destinationFile.set(versionResources.map { it.file("org/mitre/boogie/cli/version.properties") })
+    property("version", project.version.toString())
+    property("boogieVersion", libs.versions.boogie.get())
+}
+sourceSets.main {
+    resources.srcDir(files(versionResources).builtBy(generateVersionResource))
+}
+
 tasks.jar {
     manifest {
         attributes("Implementation-Title" to "boogie", "Implementation-Version" to project.version)
@@ -48,6 +59,8 @@ tasks.jar {
 
 tasks.test {
     useJUnitPlatform()
+    systemProperty("boogie.expectedVersion", project.version.toString())
+    systemProperty("boogie.expectedBoogieVersion", libs.versions.boogie.get())
     testLogging {
         events("passed", "skipped", "failed")
     }

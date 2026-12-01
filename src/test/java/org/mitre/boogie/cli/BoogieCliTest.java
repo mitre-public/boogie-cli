@@ -247,6 +247,21 @@ class BoogieCliTest {
   }
 
   @Test
+  void printsBuildVersionsWithoutAnInputFile() {
+    String expected = "boogie " + System.getProperty("boogie.expectedVersion")
+        + " (boogie-arinc " + System.getProperty("boogie.expectedBoogieVersion") + ")\n";
+    Result version = run("", "--version");
+
+    assertAll(
+        () -> assertEquals(0, version.status()),
+        () -> assertEquals(expected, version.out().replace("\r\n", "\n")),
+        () -> assertFalse(version.out().contains("null"), version.out()),
+        () -> assertEquals("", version.err()),
+        () -> assertTrue(run("", "--help").out().contains("--version"))
+    );
+  }
+
+  @Test
   void leavesCallerOwnedStandardInputOpen() {
     class TrackedInput extends ByteArrayInputStream {
 
