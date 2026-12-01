@@ -60,8 +60,8 @@ final class ArincTextSummary {
       case "VhfNavaid" -> vhf(result, record);
       case "Heliport" -> heliport(result, record);
       case "HoldingPattern" -> holding(result, record);
-      case "AirwayLeg" -> airway(result, display.members(), locations(display));
-      case "ProcedureLeg" -> procedure(result, display.members(), locations(display));
+      case "AirwayLeg" -> airway(result, display.members(), locations(display), navaidLocations(display));
+      case "ProcedureLeg" -> procedure(result, display.members(), locations(display), navaidLocations(display));
       default -> generic(result, display);
     }
 
@@ -226,7 +226,17 @@ final class ArincTextSummary {
         : Collections.nCopies(display.members().size(), null);
   }
 
-  private static void airway(StringBuilder result, List<ArincRecord> legs, List<String> locations) {
+  /**
+   * Returns each leg's recommended navaid coordinates, or empty strings when they were not looked up.
+   */
+  private static List<String> navaidLocations(TextRecord display) {
+    return display.navaidLocations().size() == display.members().size()
+        ? display.navaidLocations()
+        : Collections.nCopies(display.members().size(), "");
+  }
+
+  private static void airway(StringBuilder result, List<ArincRecord> legs, List<String> locations,
+      List<String> navaidLocations) {
     ArincRecord first = legs.get(0);
     header(
         result,
@@ -251,12 +261,14 @@ final class ArincTextSummary {
           distance(leg),
           tag("min", text(leg, "minAltitude1"), "ft"),
           tag("max", text(leg, "maxAltitude"), "ft"),
-          tag("dir", text(leg, "directionRestriction"), "")
+          tag("dir", text(leg, "directionRestriction"), ""),
+          navaid(leg, navaidLocations.get(i))
       ));
     }
   }
 
-  private static void procedure(StringBuilder result, List<ArincRecord> legs, List<String> locations) {
+  private static void procedure(StringBuilder result, List<ArincRecord> legs, List<String> locations,
+      List<String> navaidLocations) {
     ArincRecord first = legs.get(0);
     String type = switch (raw(first, "subSectionCode")) {
       case "D" -> "SID";
@@ -293,7 +305,7 @@ final class ArincTextSummary {
           tag("vpa", text(leg, "verticalAngle"), "°"),
           tag("arc", text(leg, "arcRadius"), "NM"),
           tag("center", text(leg, "centerFixIdentifier"), ""),
-          navaid(leg)
+          navaid(leg, navaidLocations.get(i))
       ));
     }
   }
@@ -312,14 +324,8 @@ final class ArincTextSummary {
     return speed.isEmpty() ? "" : "spd " + text(leg, "speedLimitDescription") + speed + " kt";
   }
 
-  private static String navaid(ArincRecord leg) {
-    String navaid = text(leg, "recommendedNavaidIdentifier");
-    if (navaid.isEmpty()) {
-      return "";
-    }
-    String theta = text(leg, "theta");
-    String rho = text(leg, "rho");
-    return "nav " + navaid + (theta.isEmpty() ? "" : " " + theta + "°") + (rho.isEmpty() ? "" : "/" + rho + " NM");
+  private static String navaid(ArincRecord leg, String location) {
+    return Layout.navaid(text(leg, "recommendedNavaidIdentifier"), text(leg, "theta"), text(leg, "rho"), location);
   }
 
   /**

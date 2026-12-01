@@ -67,7 +67,7 @@ class ArincXmlCliTest {
         () -> assertTrue(result.out().lines().anyMatch("  Transition GOSHI"::equals), result.out()),
         () -> assertTrue(result.out().contains("Final approach (glide slope intercept 1700 ft)"), result.out()),
         () -> assertTrue(result.out().contains("030 CF RW04R  42.354042, -71.010353    crs 35°  dist 5.1 NM  alt @69  vpa -3°"
-            + "  nav IBOS 214.7°/1.8 NM"), result.out()),
+            + "  nav IBOS 214.7°/1.8 NM @ 42.382214, -70.996719"), result.out()),
         () -> assertTrue(result.out().contains("Missed approach"), result.out()),
         () -> assertTrue(result.out().contains("050 HM WAXEN  42.584561, -70.912969    turn L  crs 210°  time 1 min"
             + "  alt +3000"), result.out())

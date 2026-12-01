@@ -114,6 +114,7 @@ class DafifCliTest {
             "waypointDegreesLatitude", "40.550000", "waypointDegreesLongitude", "-75.450000"),
         leg("3", "I09    ILS RW09", "10", "I", "", "IF", "ALPHA", "altitudeDescription", "J", "altitude1", "03000",
             "altitude2", "01900", "navaid1Identifier", "IZZZ", "fix1Bearing", "272.0", "fix1Distance", "8.0",
+            "navaid1DegreesLatitude", "40.500000", "navaid1DegreesLongitude", "-75.190000",
             "waypointDegreesLatitude", "40.550000", "waypointDegreesLongitude", "-75.450000"),
         leg("3", "I09    ILS RW09", "20", "I", "", "CF", "RW09", "terminalMagneticCourse", "92.0", "distance", "8.0",
             "altitude1", "00170"),
@@ -230,7 +231,7 @@ class DafifCliTest {
             010 IF ZZV    40.600000, -75.100000    alt 4000  spd 210 kt
             020 TF ALPHA  40.550000, -75.450000    alt +3000
           Common route (type I, ILS)
-            010 IF ALPHA  40.550000, -75.450000    alt J3000/1900  nav IZZZ 272°/8 NM
+            010 IF ALPHA  40.550000, -75.450000    alt J3000/1900  nav IZZZ 272°/8 NM @ 40.500000, -75.190000
             020 CF RW09                            crs 92°  dist 8 NM  alt 170
             030 HM ZZV    40.600000, -75.100000    turn R  crs 272°  dist 4 NM  alt +4000
         """, result.text());

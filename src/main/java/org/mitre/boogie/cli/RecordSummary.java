@@ -266,7 +266,8 @@ final class RecordSummary {
           sequence(text(leg, "sequenceNumber"), 4),
           null,
           text(leg, "fixIdent").isEmpty() ? text(leg, "fixRef") : text(leg, "fixIdent"),
-          column.get(i)
+          column.get(i),
+          navaid(leg, locations)
       ));
     }
   }
@@ -341,7 +342,7 @@ final class RecordSummary {
             tag("vpa", number(text(leg, "verticalAngle")), "°"),
             tag("arc", number(text(leg, "arcRadius")), "NM"),
             tag("center", text(leg, "centerFix"), ""),
-            navaid(leg)
+            navaid(leg, locations)
         ));
       }
     }
@@ -406,14 +407,9 @@ final class RecordSummary {
     return altitude;
   }
 
-  private static String navaid(XmlElement leg) {
-    String navaid = text(leg, "recNavaidIdent");
-    if (navaid.isEmpty()) {
-      return "";
-    }
-    String theta = number(text(leg, "theta"));
-    String rho = number(text(leg, "rho"));
-    return "nav " + navaid + (theta.isEmpty() ? "" : " " + theta + "°") + (rho.isEmpty() ? "" : "/" + rho + " NM");
+  private static String navaid(XmlElement leg, Map<String, String> locations) {
+    return Layout.navaid(text(leg, "recNavaidIdent"), number(text(leg, "theta")), number(text(leg, "rho")),
+        locations.getOrDefault(text(leg, "recNavaidRef"), ""));
   }
 
   /**

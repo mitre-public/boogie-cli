@@ -61,6 +61,18 @@ final class Layout {
   }
 
   /**
+   * Formats a leg's recommended navaid, e.g. {@code nav IBOS 214.7°/16.9 NM @ 42.382214, -70.996719}: its identifier,
+   * the bearing (theta) and distance (rho) from it to the fix, and its coordinates, each when present.
+   */
+  static String navaid(String identifier, String theta, String rho, String location) {
+    if (identifier.isEmpty()) {
+      return "";
+    }
+    return "nav " + identifier + (theta.isEmpty() ? "" : " " + theta + "°") + (rho.isEmpty() ? "" : "/" + rho + " NM")
+        + (location == null || location.isEmpty() ? "" : " @ " + location);
+  }
+
+  /**
    * Formats a latitude and longitude in decimal degrees, rounded to six decimal places.
    */
   static String location(double latitude, double longitude) {

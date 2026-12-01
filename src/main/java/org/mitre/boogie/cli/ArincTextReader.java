@@ -50,14 +50,14 @@ final class ArincTextReader {
 
   /**
    * Records grouped for display: a single record, an airport with its runways and procedure names by subsection, or the legs
-   * of one airway or procedure in file order. {@code locations} holds the coordinates of each leg's fix, or an empty
-   * string where the fix is unknown, and is empty for other records.
+   * of one airway or procedure in file order. {@code locations} and {@code navaidLocations} hold the coordinates of each
+   * leg's fix and recommended navaid, or an empty string where unknown, and are empty for other records.
    */
   record TextRecord(Selection selection, ArincRecord head, List<ArincRecord> members, Map<Character, Set<String>> procedures,
-      List<String> locations) {
+      List<String> locations, List<String> navaidLocations) {
 
     TextRecord(Selection selection, ArincRecord head, List<ArincRecord> members, Map<Character, Set<String>> procedures) {
-      this(selection, head, members, procedures, List.of());
+      this(selection, head, members, procedures, List.of(), List.of());
     }
   }
 
@@ -205,11 +205,11 @@ final class ArincTextReader {
   }
 
   /**
-   * Streams airway or procedure legs grouped by route, with the coordinates of each leg's fix.
+   * Streams airway or procedure legs grouped by route, with the coordinates of each leg's fix and recommended navaid.
    *
    * <p>Fixes are indexed from the same stream. Airways are shown as soon as they end, since sorted files list navaids and
    * enroute waypoints before airways. Procedures are held until their airport's records end, because the airport's
-   * runways and terminal NDBs follow its procedures.
+   * runways, localizers and terminal NDBs follow its procedures.
    */
   private static int readGroups(BufferedReader reader, ArincRecordParser parser, ArincVersion version, Selection selection,
       String identifier, Predicate<TextRecord> consumer) throws IOException {
@@ -279,7 +279,7 @@ final class ArincTextReader {
 
   private static TextRecord withLocations(Selection selection, List<ArincRecord> group, ArincFixIndex fixes) {
     return new TextRecord(selection, group.get(0), List.copyOf(group), Map.of(),
-        group.stream().map(fixes::locate).toList());
+        group.stream().map(fixes::locate).toList(), group.stream().map(fixes::locateNavaid).toList());
   }
 
   /**

@@ -23,7 +23,9 @@ KBOS — GENERAL EDWARD LAWRENCE LOGAN
   Approaches (17): I04R, I15R, I22L, I27, I33L, L04R, L15R, L22L, L27, L33L, R04R, R15R, R22L, R27, R32, R33L, VDM-A
 ```
 
-Procedures and airways show one line per leg, with the coordinates of the leg's fix:
+Procedures and airways show one line per leg, with the coordinates of the leg's fix and, after `nav`, its
+recommended navaid with the bearing (theta) and distance (rho) from the navaid to the fix and the navaid's
+coordinates:
 
 ```text
 $ boogie -f cifp-2101.dat -s 19 -c Approach -i KBOS/I04R
@@ -32,29 +34,32 @@ KBOS I04R — Approach (8 legs)
     010 IF GOSHI  42.036414, -71.163094    alt @6000  spd -210 kt
     020 TF WINNI  42.117142, -71.124506    alt +4000
   Common route (route type I)
-    010 IF WINNI  42.117142, -71.124506    alt J4000/1700  nav IBOS 214.7°/16.9 NM
-    011 CF NABBO  42.195189, -71.087000    crs 35°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM
+    010 IF WINNI  42.117142, -71.124506    alt J4000/1700  nav IBOS 214.7°/16.9 NM @ 42.382214, -70.996719
+    011 CF NABBO  42.195189, -71.087000    crs 35°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM @ 42.382214, -70.996719
     ...
 ```
 
 Coordinates are latitude, longitude in decimal degrees, rounded to six decimal places.
 Missing values appear as `-`.
 
-### Fix coordinates
+### Fix and navaid coordinates
 
-Legs name their fix rather than carrying its position, so the coordinates come from the fix's own record
-in the same input:
+Legs name their fix and recommended navaid rather than carrying their positions, so the coordinates come
+from those records in the same input:
 
 - **ARINC 424 text:** a leg names its fix by identifier, ICAO region, and section and subsection (e.g.
-  `GOSHI K6 PC`, a KBOS terminal waypoint), which is matched against waypoint, VHF navaid, NDB, runway,
-  airport and heliport records. A fix not found that way is matched by identifier and region alone when
-  that is unambiguous.
-- **ARINC 424 XML:** a leg's `fixRef` is matched to the `referenceId` of the element that defines the fix,
-  using that element's `location`.
-- **DAFIF:** `TRM_SEG` and `ATS` lines carry their waypoints' coordinates, so nothing is looked up.
+  `GOSHI K6 PC`, a KBOS terminal waypoint), and a procedure leg names its recommended navaid the same way
+  (e.g. `IBOS K6 PI`, a localizer). These are matched against waypoint, VHF navaid, NDB, localizer, runway,
+  airport and heliport records. Anything not found that way, including an airway leg's navaid, which has
+  no section, is matched by identifier and region alone when that is unambiguous.
+- **ARINC 424 XML:** a leg's `fixRef` and `recNavaidRef` are matched to the `referenceId` of the elements
+  that define them, using each element's `location`.
+- **DAFIF:** `TRM_SEG` lines carry their waypoint's and navaids' coordinates, and `ATS` lines their
+  waypoints', so nothing is looked up. DAFIF airways have no recommended navaids.
 
-A leg whose fix has no known coordinates (or no fix, such as a `VA` leg) leaves the column blank. The
-column is omitted when no leg of a procedure or airway has coordinates.
+A leg whose fix has no known coordinates (or no fix, such as a `VA` leg) leaves the fix column blank, and
+the column is omitted when no leg of a procedure or airway has coordinates. A navaid without known
+coordinates is shown without the `@` part.
 
 ## Build and run
 
@@ -166,10 +171,10 @@ $ boogie -f DAFIF8_1_2601.zip -c Approach -i KBOS/I04R
 KBOS I04R — Approach: ILS RW04R (8 legs)
   Transition GOSHI (type A, approach transition)
     010 IF GOSHI  42.036414, -71.163094    alt 6000
-    020 TF WINNI  42.117142, -71.124506    alt +4000  nav IBOS 214.7°/16.9 NM
+    020 TF WINNI  42.117142, -71.124506    alt +4000  nav IBOS 214.7°/16.9 NM @ 42.382214, -70.996719
   Common route (type I, ILS)
-    010 IF WINNI  42.117142, -71.124506    alt J4000/1700  nav IBOS 214.7°/16.9 NM
-    020 CF NABBO  42.195189, -71.087000    crs 34.7°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM
+    010 IF WINNI  42.117142, -71.124506    alt J4000/1700  nav IBOS 214.7°/16.9 NM @ 42.382214, -70.996719
+    020 CF NABBO  42.195189, -71.087000    crs 34.7°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM @ 42.382214, -70.996719
     ...
 ```
 
@@ -208,7 +213,7 @@ CIFP (ARINC 424-19) as V22 and runway threshold crossing heights and some proced
 descriptors disappear, so pass `-s 19` for it. Airway and procedure legs are grouped while they are contiguous, as they are
 in sorted ARINC 424 files. An airport view waits until the end of the input, because its
 runway and procedure records follow it. Procedures are shown when their airport's records end,
-since its runways and terminal NDBs follow its procedures; airways are shown as they are read,
+since its runways, localizers and terminal NDBs follow its procedures; airways are shown as they are read,
 since navaids and enroute waypoints come first. Selected-class lines that are not 132 characters
 long are skipped and counted on standard error.
 

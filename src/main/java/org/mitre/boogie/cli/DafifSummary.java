@@ -372,13 +372,8 @@ final class DafifSummary {
   }
 
   private static String navaid(Row leg) {
-    String navaid = clean(leg.get("navaid1Identifier"));
-    if (navaid.isEmpty()) {
-      return "";
-    }
-    String bearing = number(leg.get("fix1Bearing"));
-    String distance = number(leg.get("fix1Distance"));
-    return "nav " + navaid + (bearing.isEmpty() ? "" : " " + bearing + "°") + (distance.isEmpty() ? "" : "/" + distance + " NM");
+    return Layout.navaid(clean(leg.get("navaid1Identifier")), number(leg.get("fix1Bearing")),
+        number(leg.get("fix1Distance")), location(leg, "navaid1DegreesLatitude", "navaid1DegreesLongitude"));
   }
 
   private static void airspace(StringBuilder result, DafifRecord display) {

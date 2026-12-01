@@ -61,7 +61,7 @@ class ArincTextCliTest {
         () -> assertTrue(result.out().contains("Common route (route type I)"), result.out()),
         () -> assertTrue(
             result.out().contains("011 CF NABBO  42.195189, -71.087000    crs 35°  dist 5 NM  alt +3000"
-                + "  nav IBOS 214.7°/11.9 NM"),
+                + "  nav IBOS 214.7°/11.9 NM @ 42.382214, -70.996719"),
             result.out()
         )
     );
@@ -153,6 +153,27 @@ class ArincTextCliTest {
   }
 
   @Test
+  void showsAirwayFixesAndRecommendedNavaidsWithCoordinates() {
+    // Synthetic airway legs after the fixture's BOS VOR, as sorted files list navaids before airways. The second leg's
+    // fix is not in the input; its recommended navaid has no section on an airway leg, so it is found by identifier
+    // and region.
+    List<String> lines = new ArrayList<>(CIFP_TEXT.lines().toList());
+    lines.add(columns(1, "SUSAER", 14, "V999", 26, "0010", 30, "BOS  K6D ", 39, "0", 45, "O", 46, "L",
+        71, "1200", 75, "0150", 84, "03000", 124, "00001", 129, "2101"));
+    lines.add(columns(1, "SUSAER", 14, "V999", 26, "0020", 30, "ZZZZZK6EA", 39, "0", 45, "O", 46, "L",
+        51, "BOS K6", 63, "2000", 67, "0150", 84, "03000", 124, "00002", 129, "2101"));
+
+    Result result = run(text(lines), "-f", "-", "-s", "19", "-c", "Airway", "-i", "V999");
+
+    assertEquals("""
+        V999 — 2 fixes in USA
+          Route type: O | Level: L
+            0010 BOS   K6  42.357450, -70.989547    crs 120°  dist 15 NM  min 3000 ft
+            0020 ZZZZZ K6                           min 3000 ft  nav BOS 200°/15 NM @ 42.357450, -70.989547
+        """, result.out().replace("\r\n", "\n"));
+  }
+
+  @Test
   void reportsUnknownClassesAndVersionsAsUsageErrors() {
     Result unknownClass = run(CIFP, "-f", "-", "-c", "Bogus");
     Result unknownVersion = run(CIFP, "-f", "-", "-c", "Airport", "-s", "V99");
@@ -189,6 +210,18 @@ class ArincTextCliTest {
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
+  }
+
+  /**
+   * Builds a 132-column ARINC 424 line from 1-based column positions and values.
+   */
+  private static String columns(Object... positionsAndValues) {
+    char[] line = " ".repeat(132).toCharArray();
+    for (int i = 0; i < positionsAndValues.length; i += 2) {
+      String value = (String) positionsAndValues[i + 1];
+      value.getChars(0, value.length(), line, (Integer) positionsAndValues[i] - 1);
+    }
+    return new String(line);
   }
 
   private static byte[] text(List<String> lines) {
