@@ -88,17 +88,19 @@ the launcher needs the adjacent `lib` directory. Create distributable archives w
 ## Versioning
 
 The CLI's version is the Boogie version it is built against: `boogie` in `gradle/libs.versions.toml`
-sets both the `boogie-arinc` dependency and the CLI version. CLI-only releases against the same Boogie
-version add a revision suffix, set with `cliRevision` in `gradle.properties`:
+sets the `boogie-arinc` and `boogie-dafif` dependencies, which Boogie releases together, and the CLI
+version. CLI-only releases against the same Boogie version add a revision, set with `cliRevision` in
+`gradle.properties` as the full version, so it applies only to the Boogie version it names:
 
 | Release | `boogie` | `cliRevision` | Version |
 | --- | --- | --- | --- |
 | New Boogie version | `8.1.0` | (empty) | `8.1.0` |
-| CLI fix, same Boogie | `8.1.0` | `1` | `8.1.0-1` |
-| Another CLI fix | `8.1.0` | `2` | `8.1.0-2` |
-| Next Boogie version | `8.2.0` | (empty) | `8.2.0` |
+| CLI fix, same Boogie | `8.1.0` | `8.1.0-1` | `8.1.0-1` |
+| Another CLI fix | `8.1.0` | `8.1.0-2` | `8.1.0-2` |
+| Next Boogie version | `8.2.0` | `8.1.0-2` (stale, ignored) | `8.2.0` |
 
-Clear `cliRevision` whenever the Boogie version changes. Tag each release `v<version>`, e.g. `v8.1.0-1`.
+A Boogie update therefore changes only `libs.versions.toml`. Dependabot proposes those updates (see
+[Dependency updates](#dependency-updates)). Tag each release `v<version>`, e.g. `v8.1.0-1`.
 
 ## Options
 
@@ -265,6 +267,18 @@ The `real data` workflow (`.github/workflows/smoke.yml`) runs both on every push
 `BOOGIE_TESTS_PRIVATE_KEYS` secret, an SSH deploy key for that repository, and then requires those checks
 to pass (`SMOKE_REQUIRE_PRIVATE=1`). Without the secret, as for pull requests from forks, only the public
 checks run.
+
+### Dependency updates
+
+Dependabot (`.github/dependabot.yml`) checks Maven Central daily and opens one pull request when Boogie
+releases, updating `boogie` in `gradle/libs.versions.toml`. That also sets the CLI's version, and a stale
+`cliRevision` is ignored, so the pull request is complete as opened. Its CI runs the unit, integration
+and smoke tests against the new Boogie; merge it and tag the release. Other Gradle dependencies are
+grouped into a second daily pull request, and the pinned GitHub Actions into a weekly one.
+
+Dependabot's pull requests read **Dependabot** secrets rather than Actions secrets, so add the same deploy
+key as a Dependabot secret named `BOOGIE_TESTS_PRIVATE_KEYS` (Settings → Secrets and variables →
+Dependabot); without it, their real-data tests skip the Lido and DAFIF data.
 
 `src/test/resources/kbos-cifp-2101.xml` contains KBOS and its related data from the FAA CIFP 2101 cycle (`boogie-xml/src/test/resources/cifp-2101.dat.gz` in the Boogie repository),
 converted with Boogie's `CifpXmlFixture` to the v23_4 JAXB model. It includes all supported KBOS terminal

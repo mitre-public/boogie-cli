@@ -6,13 +6,16 @@ plugins {
 }
 
 group = "org.mitre.boogie"
-// The CLI is released in lockstep with Boogie: its version is the Boogie version it is built against, plus
-// -<cliRevision> for CLI-only releases against the same Boogie version (8.1.0, 8.1.0-1, 8.1.0-2, ...).
+// The CLI is released in lockstep with Boogie: its version is the Boogie version it is built against, or a CLI-only
+// revision of it (8.1.0, 8.1.0-1, 8.1.0-2, ...). cliRevision names the revision with its Boogie version, e.g.
+// 8.1.0-1, and is ignored once Boogie's version changes, so a dependency update needs no other edit.
+val boogieVersion: String = libs.versions.boogie.get()
 val cliRevision: String? = providers.gradleProperty("cliRevision").orNull?.trim()?.takeIf { it.isNotEmpty() }
-if (cliRevision != null && !cliRevision.matches(Regex("[1-9][0-9]*"))) {
-    throw GradleException("cliRevision must be empty or a positive integer, not '$cliRevision'.")
-}
-version = listOfNotNull(libs.versions.boogie.get(), cliRevision).joinToString("-")
+val revision = cliRevision?.let { Regex("(.+)-([1-9][0-9]*)").matchEntire(it) }
+    ?: cliRevision?.let {
+        throw GradleException("cliRevision must be empty or BOOGIE_VERSION-N, e.g. $boogieVersion-1, not '$it'.")
+    }
+version = if (revision != null && revision.groupValues[1] == boogieVersion) cliRevision!! else boogieVersion
 
 repositories {
     mavenCentral()

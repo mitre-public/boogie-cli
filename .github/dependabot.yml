@@ -1,0 +1,34 @@
+# Dependency updates. Boogie publishes boogie-arinc and boogie-dafif together under one version, which sets the CLI's
+# version too (see Versioning in README.md), so they are proposed as one pull request as soon as Boogie releases.
+#
+# Pull requests opened by Dependabot read Dependabot secrets, not Actions secrets: BOOGIE_TESTS_PRIVATE_KEYS must also be
+# a Dependabot secret for their real-data tests to read mitre-tdp/boogie-test.
+version: 2
+updates:
+  - package-ecosystem: "gradle"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    groups:
+      boogie:
+        patterns:
+          - "org.mitre.boogie:*"
+      other:
+        patterns:
+          - "*"
+        exclude-patterns:
+          - "org.mitre.boogie:*"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns:
+          - "*"
+    commit-message:
+      prefix: "ci"
