@@ -249,7 +249,7 @@ class BoogieCliTest {
   @Test
   void printsBuildVersionsWithoutAnInputFile() {
     String expected = "boogie " + System.getProperty("boogie.expectedVersion")
-        + " (boogie-arinc " + System.getProperty("boogie.expectedBoogieVersion") + ")\n";
+        + " (Boogie " + System.getProperty("boogie.expectedBoogieVersion") + ")\n";
     Result version = run("", "--version");
 
     assertAll(

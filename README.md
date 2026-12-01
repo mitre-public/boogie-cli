@@ -110,7 +110,7 @@ Clear `cliRevision` whenever the Boogie version changes. Tag each release `v<ver
 | `-s`, `--supplement` | ARINC 424 supplement used to parse text: `18`–`22` (or `V18`–`V22`), or the `_NAV`/`_AIRSPACE` variants such as `V22_NAV`. Defaults to `V22`. Use `19` for the FAA CIFP; see [Reading behavior](#reading-behavior). Ignored for XML and DAFIF. |
 | `-n`, `--limit` | Positive maximum number of matches to print. |
 | `--list-records` | List the XML classes, the text classes for the `-s` supplement, and the DAFIF classes. |
-| `-v`, `--version` | Show the CLI version and the `boogie-arinc` version it was built with, e.g. `boogie 8.1.0-1 (boogie-arinc 8.1.0)`. |
+| `-v`, `--version` | Show the CLI version and the Boogie version it was built with, e.g. `boogie 8.1.0-1 (Boogie 8.1.0)`. Boogie releases `boogie-arinc` and `boogie-dafif` together, so they share that version. |
 | `-h`, `--help` | Show usage. |
 
 ```shell

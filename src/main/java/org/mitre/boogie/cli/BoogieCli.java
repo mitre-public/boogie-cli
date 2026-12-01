@@ -45,7 +45,7 @@ public final class BoogieCli {
         -n, --limit COUNT            Stop after COUNT matches
             --list-records          List record classes for XML, the text supplement and DAFIF
         -h, --help                  Show this help
-        -v, --version               Show the boogie and boogie-arinc versions
+        -v, --version               Show the boogie version and the Boogie version it uses
 
       Examples:
         boogie -f file.xml -c Airport -i KBOS
@@ -205,7 +205,7 @@ public final class BoogieCli {
   }
 
   /**
-   * Returns {@code boogie VERSION (boogie-arinc VERSION)}, read from the {@code version.properties} resource the build
+   * Returns {@code boogie VERSION (Boogie VERSION)}, read from the {@code version.properties} resource the build
    * generates.
    */
   static String version() {
@@ -218,7 +218,7 @@ public final class BoogieCli {
       // Report the version as unknown rather than failing.
     }
     return "boogie " + properties.getProperty("version", "unknown")
-        + " (boogie-arinc " + properties.getProperty("boogieVersion", "unknown") + ")";
+        + " (Boogie " + properties.getProperty("boogieVersion", "unknown") + ")";
   }
 
   /**

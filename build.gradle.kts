@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "org.mitre.boogie"
-// The CLI is released in lockstep with Boogie: its version is the boogie-arinc version it is built against, plus
+// The CLI is released in lockstep with Boogie: its version is the Boogie version it is built against, plus
 // -<cliRevision> for CLI-only releases against the same Boogie version (8.1.0, 8.1.0-1, 8.1.0-2, ...).
 val cliRevision: String? = providers.gradleProperty("cliRevision").orNull?.trim()?.takeIf { it.isNotEmpty() }
 if (cliRevision != null && !cliRevision.matches(Regex("[1-9][0-9]*"))) {
@@ -41,7 +41,8 @@ tasks.withType<JavaCompile>().configureEach {
     options.encoding = "UTF-8"
 }
 
-// `boogie --version` reads this resource: the CLI version and the boogie-arinc version it was built against.
+// `boogie --version` reads this resource: the CLI version and the Boogie version it was built against. Boogie releases
+// boogie-arinc and boogie-dafif together, so libs.versions.toml has one version for both.
 val versionResources = layout.buildDirectory.dir("generated/version-resources")
 val generateVersionResource = tasks.register<WriteProperties>("generateVersionResource") {
     destinationFile.set(versionResources.map { it.file("org/mitre/boogie/cli/version.properties") })
