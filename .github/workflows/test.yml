@@ -33,4 +33,4 @@ jobs:
       run: |
         ./gradlew installDist
         build/install/boogie/bin/boogie --version
-        build/install/boogie/bin/boogie -f src/test/resources/kbos-cifp-2101.dat -v V18 -c Airport -i KBOS
+        build/install/boogie/bin/boogie -f src/test/resources/kbos-cifp-2101.dat -s 18 -c Airport -i KBOS

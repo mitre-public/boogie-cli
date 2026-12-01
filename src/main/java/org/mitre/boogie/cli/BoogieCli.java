@@ -26,7 +26,7 @@ public final class BoogieCli {
   static final ArincVersion DEFAULT_VERSION = ArincVersion.V22;
 
   private static final String HELP = """
-      Usage: boogie -f FILE -c CLASS [-i IDENTIFIER] [-v ARINC_VERSION] [-n COUNT]
+      Usage: boogie -f FILE -c CLASS [-i IDENTIFIER] [-s SUPPLEMENT] [-n COUNT]
 
       Print compact views of ARINC 424 records from XML or legacy fixed-width text.
       The format is detected from the content; gzip-compressed input is accepted.
@@ -34,15 +34,15 @@ public final class BoogieCli {
         -f, --file FILE              Input file; use - for standard input
         -c, --class CLASS            Record class, e.g. Airport, Runway, Approach (case-insensitive)
         -i, --id IDENTIFIER          Exact identifier match (case-insensitive)
-        -v, --arinc-version VERSION  ARINC 424 version for text files, e.g. V18 or 22 (default V22)
+        -s, --supplement SUPPLEMENT  ARINC 424 supplement for text files, e.g. 18 or V22_NAV (default V22)
         -n, --limit COUNT            Stop after COUNT matches
-            --list-records          List record classes for XML and for the text version
+            --list-records          List record classes for XML and for the text supplement
         -h, --help                  Show this help
-            --version               Show the boogie and boogie-arinc versions
+        -v, --version               Show the boogie and boogie-arinc versions
 
       Examples:
         boogie -f file.xml -c Airport -i KBOS
-        boogie -f cifp.dat -v V18 -c Approach -i KBOS
+        boogie -f cifp.dat -s 18 -c Approach -i KBOS
         boogie -f LidoMIT.dat.gz -c Airway -i J75
         cat file.xml | boogie -f - -c Waypoint -n 5
 
@@ -241,7 +241,7 @@ public final class BoogieCli {
           help = true;
           continue;
         }
-        if (option.equals("--version")) {
+        if (option.equals("-v") || option.equals("--version")) {
           showVersion = true;
           continue;
         }
@@ -252,7 +252,7 @@ public final class BoogieCli {
         if (!option.equals("-f") && !option.equals("--file")
             && !option.equals("-c") && !option.equals("--class")
             && !option.equals("-r") && !option.equals("--record")
-            && !option.equals("-v") && !option.equals("--arinc-version")
+            && !option.equals("-s") && !option.equals("--supplement")
             && !option.equals("-i") && !option.equals("--id")
             && !option.equals("-n") && !option.equals("--limit")) {
           throw new IllegalArgumentException("unknown option: " + RecordSummary.clean(option));
@@ -268,7 +268,7 @@ public final class BoogieCli {
         switch (option) {
           case "-f", "--file" -> file = value;
           case "-c", "--class", "-r", "--record" -> record = value;
-          case "-v", "--arinc-version" -> version = parseVersion(value);
+          case "-s", "--supplement" -> version = parseVersion(value);
           case "-i", "--id" -> identifier = value;
           case "-n", "--limit" -> {
             try {
@@ -298,7 +298,7 @@ public final class BoogieCli {
       String name = value.strip().toUpperCase(Locale.ROOT);
       return ArincVersion.parse(name.startsWith("V") ? name : "V" + name)
           .orElseThrow(() -> new IllegalArgumentException(
-              "unknown ARINC version: " + RecordSummary.clean(value) + "; choose from "
+              "unknown ARINC 424 supplement: " + RecordSummary.clean(value) + "; choose from "
                   + String.join(", ", Arrays.stream(ArincVersion.values()).map(Enum::name).toList()) + "."
           ));
     }

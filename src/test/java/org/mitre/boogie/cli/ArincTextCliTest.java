@@ -25,7 +25,7 @@ class ArincTextCliTest {
 
   @Test
   void summarizesAnAirportWithItsRunwaysAndProcedures() {
-    Result result = run(CIFP, "-f", "-", "-v", "V18", "-c", "Airport", "-i", "KBOS");
+    Result result = run(CIFP, "-f", "-", "-s", "V18", "-c", "Airport", "-i", "KBOS");
 
     assertAll(
         () -> assertEquals(0, result.status()),
@@ -40,14 +40,14 @@ class ArincTextCliTest {
 
   @Test
   void matchesAnAirportByIataCodeWithoutCaseSensitivity() {
-    Result result = run(CIFP, "-f", "-", "-v", "18", "-c", "airport", "-i", "bos");
+    Result result = run(CIFP, "-f", "-", "-s", "18", "-c", "airport", "-i", "bos");
 
     assertTrue(result.out().startsWith("KBOS — "), result.out());
   }
 
   @Test
   void groupsProcedureLegsByTransition() {
-    Result result = run(CIFP, "-f", "-", "-v", "V18", "-c", "Approach", "-i", "KBOS/I04R");
+    Result result = run(CIFP, "-f", "-", "-s", "V18", "-c", "Approach", "-i", "KBOS/I04R");
 
     assertAll(
         () -> assertEquals(0, result.status()),
@@ -118,7 +118,7 @@ class ArincTextCliTest {
   @Test
   void reportsUnknownClassesAndVersionsAsUsageErrors() {
     Result unknownClass = run(CIFP, "-f", "-", "-c", "Bogus");
-    Result unknownVersion = run(CIFP, "-f", "-", "-c", "Airport", "-v", "V99");
+    Result unknownVersion = run(CIFP, "-f", "-", "-c", "Airport", "-s", "V99");
     Result missing = run(CIFP, "-f", "-", "-c", "Airport", "-i", "KXXX");
 
     assertAll(
@@ -137,7 +137,7 @@ class ArincTextCliTest {
 
   @Test
   void listsTextClassesForTheChosenVersion() {
-    Result result = run(new byte[0], "--list-records", "-v", "V18");
+    Result result = run(new byte[0], "--list-records", "-s", "V18");
 
     assertAll(
         () -> assertEquals(0, result.status()),

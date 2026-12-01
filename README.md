@@ -6,7 +6,7 @@ or legacy fixed-width (132-column) text:
 
 ```shell
 boogie -f file.xml -c Airport -i KBOS
-boogie -f cifp-2101.dat -v V18 -c Airport -i KBOS
+boogie -f cifp-2101.dat -s 18 -c Airport -i KBOS
 ```
 
 ```text
@@ -22,7 +22,7 @@ KBOS — GENERAL EDWARD LAWRENCE LOGAN
 Procedures and airways show one line per leg:
 
 ```text
-$ boogie -f cifp-2101.dat -v V18 -c Approach -i KBOS/I04R
+$ boogie -f cifp-2101.dat -s 18 -c Approach -i KBOS/I04R
 KBOS I04R — Approach (8 legs)
   Transition GOSHI (route type A)
     010 IF GOSHI  alt @6000  spd -210 kt
@@ -82,16 +82,16 @@ Clear `cliRevision` whenever the Boogie version changes. Tag each release `v<ver
 | `-f`, `--file` | Required input file; use `-` for standard input. XML or text is detected from the content, and gzip input is decompressed. |
 | `-c`, `--class` | Required record class, case-insensitive. `-r`/`--record` is accepted as an alias. |
 | `-i`, `--id` | Exact, case-insensitive identifier match (see below). |
-| `-v`, `--arinc-version` | ARINC 424 version used to parse text: `V18`–`V22`, the `_NAV`/`_AIRSPACE` variants, or just `18`. Defaults to `V22`; see [Reading behavior](#reading-behavior). Ignored for XML. |
+| `-s`, `--supplement` | ARINC 424 supplement used to parse text: `18`–`22` (or `V18`–`V22`), or the `_NAV`/`_AIRSPACE` variants such as `V22_NAV`. Defaults to `V22`; see [Reading behavior](#reading-behavior). Ignored for XML. |
 | `-n`, `--limit` | Positive maximum number of matches to print. |
-| `--list-records` | List the XML classes and the text classes for the `-v` version. |
-| `--version` | Show the CLI version and the `boogie-arinc` version it was built with, e.g. `boogie 8.1.0-1 (boogie-arinc 8.1.0)`. |
+| `--list-records` | List the XML classes and the text classes for the `-s` supplement. |
+| `-v`, `--version` | Show the CLI version and the `boogie-arinc` version it was built with, e.g. `boogie 8.1.0-1 (boogie-arinc 8.1.0)`. |
 | `-h`, `--help` | Show usage. |
 
 ```shell
-boogie -f cifp.dat -v 18 -c Runway -i KBOS          # all KBOS runways
-boogie -f cifp.dat -v 18 -c Runway -i KBOS/RW04R    # one runway
-boogie -f cifp.dat -v 18 -c Sid -i KBOS             # every KBOS SID, leg by leg
+boogie -f cifp.dat -s 18 -c Runway -i KBOS          # all KBOS runways
+boogie -f cifp.dat -s 18 -c Runway -i KBOS/RW04R    # one runway
+boogie -f cifp.dat -s 18 -c Sid -i KBOS             # every KBOS SID, leg by leg
 boogie -f lido.dat.gz -c Airway -i J75
 boogie -f lido.dat.gz -c Airport -i LHR             # IATA codes work for airports
 boogie -f lido.dat.gz -c FirUir -n 3 | less
@@ -125,11 +125,11 @@ I04R at every airport.
 ## Reading behavior
 
 Text is streamed and only primary records of the selected class are parsed, using the
-`RecordSpec`s that `boogie-arinc` defines for the chosen version. The ARINC version cannot
-be read from the file itself, so choose it with `-v`. `V22` is the default. Records still
+`RecordSpec`s that `boogie-arinc` defines for the chosen supplement. The ARINC 424 supplement cannot
+be read from the file itself, so choose it with `-s`. `V22` is the default. Records still
 parse under a newer version, but fields whose layout changed are silently lost: read the FAA
 CIFP (ARINC 424-18) as V22 and runway threshold crossing heights and some procedure altitude
-descriptors disappear, so pass `-v V18` for it. Airway and procedure legs are grouped while they are contiguous, as they are
+descriptors disappear, so pass `-s 18` for it. Airway and procedure legs are grouped while they are contiguous, as they are
 in sorted ARINC 424 files. An airport view waits until the end of the input, because its
 runway and procedure records follow it. Selected-class lines that are not 132 characters
 long are skipped and counted on standard error.
@@ -141,7 +141,7 @@ not supported.
 
 Record output goes to standard output; diagnostics go to standard error. Exit codes are `0`
 for success (including no matches), `1` for input/output or XML errors, and `2` for invalid
-arguments, including a class the chosen ARINC version does not define.
+arguments, including a class the chosen ARINC 424 supplement does not define.
 
 ## Development
 

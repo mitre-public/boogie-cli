@@ -238,7 +238,7 @@ class BoogieCliTest {
         () -> assertEquals(0, help.status()),
         () -> assertTrue(help.out().contains("--file"), help.out()),
         () -> assertTrue(help.out().contains("--class"), help.out()),
-        () -> assertTrue(help.out().contains("--arinc-version"), help.out()),
+        () -> assertTrue(help.out().contains("--supplement"), help.out()),
         () -> assertEquals("", help.err()),
         () -> assertEquals(0, records.status()),
         () -> assertTrue(records.out().contains("Airport"), records.out()),
@@ -257,7 +257,8 @@ class BoogieCliTest {
         () -> assertEquals(expected, version.out().replace("\r\n", "\n")),
         () -> assertFalse(version.out().contains("null"), version.out()),
         () -> assertEquals("", version.err()),
-        () -> assertTrue(run("", "--help").out().contains("--version"))
+        () -> assertEquals(version, run("", "-v")),
+        () -> assertTrue(run("", "--help").out().contains("-v, --version"))
     );
   }
 
