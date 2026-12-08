@@ -326,6 +326,7 @@ final class RecordSummary {
           " | ",
           joined(" ", sectionName(procedure.name(), section.name()), text(section, "identifier"))
               + (intercept.isEmpty() ? "" : " (glide slope intercept " + intercept + " ft)"),
+          labelled("Aircraft", aircraft(section)),
           labelled("MSA center", msaCenters(sectionLegs))
       ));
       List<String> sectionColumn = column.subList(offset, offset + sectionLegs.size());
@@ -350,6 +351,39 @@ final class RecordSummary {
         ));
       }
     }
+  }
+
+  /**
+   * Describes the aircraft categories and types a section was designed for, e.g. {@code categories A, B; jets}, from
+   * its {@code procedureDesignAircraftCategory} and {@code procedureDesignAircraftType} flags.
+   */
+  private static String aircraft(XmlElement section) {
+    List<String> categories = flags(section, "procedureDesignAircraftCategory", Map.of(
+        "isCategoryA", "A", "isCategoryB", "B", "isCategoryC", "C", "isCategoryD", "D", "isCategoryE", "E"));
+    List<String> parts = new ArrayList<>();
+    if (!categories.isEmpty()) {
+      parts.add((categories.size() == 1 ? "category " : "categories ") + String.join(", ", categories));
+    }
+    parts.addAll(flags(section, "procedureDesignAircraftCategory", Map.of("isCategoryHelicopter", "helicopters")));
+    List<String> types = flags(section, "procedureDesignAircraftType", Map.of(
+        "isTypeJet", "jets", "isTypeTurbojet", "turbojets", "isTypeTurboprop", "turboprops", "isTypeProp", "props",
+        "isTypePiston", "pistons", "isTypeNonJets", "non-jets", "isTypeNotLimited", "any type",
+        "isTypeNonTurbojets", "non-turbojets"));
+    if (!types.isEmpty()) {
+      parts.add(String.join(", ", types));
+    }
+    return String.join("; ", parts);
+  }
+
+  /**
+   * Returns the labels of the flags set in a child element, in the document's order.
+   */
+  private static List<String> flags(XmlElement element, String child, Map<String, String> labels) {
+    return element.child(child).stream()
+        .flatMap(flags -> flags.children().stream())
+        .filter(flag -> labels.containsKey(flag.name()) && Set.of("true", "1").contains(clean(flag.text())))
+        .map(flag -> labels.get(flag.name()))
+        .toList();
   }
 
   /**

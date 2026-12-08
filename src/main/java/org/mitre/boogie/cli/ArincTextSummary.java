@@ -297,6 +297,7 @@ final class ArincTextSummary {
             " | ",
             (name.isEmpty() ? "Common route" : "Transition " + name)
                 + " (route type " + missing(text(leg, "routeType")) + ")",
+            labelled("Aircraft", aircraft(raw(leg, AIRCRAFT))),
             labelled("MSA center", msaCenters(legs.subList(i, end)))
         ));
       }
@@ -318,8 +319,50 @@ final class ArincTextSummary {
     }
   }
 
+  /**
+   * Column 26 of procedure legs in ARINC 424-20 and later. It is read raw so that a letter outside a supplement's list
+   * still separates and labels its transitions.
+   */
+  private static final String AIRCRAFT = "procedureDesignAircraftCategoryOrType";
+
+  /**
+   * Identifies a transition. One transition can be coded several times, once for each aircraft category or type it was
+   * designed for, and each coding is its own transition.
+   */
   private static String transitionKey(ArincRecord leg) {
-    return text(leg, "routeType") + "|" + text(leg, "transitionIdentifier");
+    return text(leg, "routeType") + "|" + text(leg, "transitionIdentifier") + "|" + raw(leg, AIRCRAFT);
+  }
+
+  /**
+   * Describes a procedure design aircraft category or type (ARINC 424 5.301), e.g. {@code F (categories A, B)}. Letters
+   * without a known meaning are shown as they are.
+   */
+  static String aircraft(String code) {
+    String meaning = switch (code) {
+      case "A", "B", "C", "D", "E" -> "category " + code;
+      case "F" -> "categories A, B";
+      case "G" -> "categories C, D";
+      case "H" -> "helicopters";
+      case "I" -> "categories A, B, C";
+      case "J" -> "categories A, B, C, D";
+      case "K" -> "categories A, B, C, D, E";
+      case "L" -> "categories D, E";
+      case "M" -> "categories B, C";
+      case "N" -> "categories C, D, E";
+      case "O" -> "categories B, C, D, E";
+      case "P" -> "any type";
+      case "Q" -> "turbojets and turboprops";
+      case "R" -> "turbojets";
+      case "S" -> "turboprops";
+      case "T" -> "props";
+      case "U" -> "turboprops and props";
+      case "V" -> "non-turbojets";
+      case "W" -> "jets";
+      case "X" -> "non-jets";
+      case "Y" -> "pistons";
+      default -> "";
+    };
+    return meaning.isEmpty() ? code : code + " (" + meaning + ")";
   }
 
   /**

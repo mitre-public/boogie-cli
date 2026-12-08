@@ -43,6 +43,10 @@ Each transition's header shows the centers of the minimum sector altitudes (MSAs
 transition can refer to several, and text input adds each one's multiple code, e.g. `LGA (B)`. Only RF legs
 show a `center`, the center of their arc.
 
+Transitions coded for particular aircraft show them, e.g. `Aircraft: F (categories A, B)` from column 26 of
+ARINC 424-20 and later text, or `Aircraft: categories A, B; jets` from XML. A transition coded once for each
+category or type is shown once for each coding.
+
 Coordinates are latitude, longitude in decimal degrees, rounded to six decimal places.
 Missing values appear as `-`.
 

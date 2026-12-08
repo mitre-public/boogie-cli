@@ -190,6 +190,43 @@ class ArincXmlCliTest {
   }
 
   @Test
+  void showsEachTransitionsAircraft() {
+    String xml = """
+        <AeroPublication>
+          <airports>
+            <airport referenceId="a1"><identifier>KXYZ</identifier>
+              <approach referenceId="p1"><identifier>R09</identifier>
+                <approachTransition><identifier>ALPHA</identifier>
+                  <procedureDesignAircraftCategory>
+                    <isCategoryA>true</isCategoryA><isCategoryB>true</isCategoryB><isCategoryC>false</isCategoryC>
+                    <isCategoryHelicopter>false</isCategoryHelicopter>
+                  </procedureDesignAircraftCategory>
+                  <procedureDesignAircraftType><isTypeJet>true</isTypeJet><isTypeProp>false</isTypeProp></procedureDesignAircraftType>
+                  <procedureLeg><sequenceNumber>10</sequenceNumber><fixIdent>ALPHA</fixIdent><fixRef>w1</fixRef>
+                    <pathAndTermination>IF</pathAndTermination></procedureLeg>
+                </approachTransition>
+                <finalApproach><identifier>R09</identifier>
+                  <procedureDesignAircraftCategory><isCategoryHelicopter>true</isCategoryHelicopter></procedureDesignAircraftCategory>
+                  <procedureLeg><sequenceNumber>10</sequenceNumber><fixIdent>BRAVO</fixIdent><fixRef>w2</fixRef>
+                    <pathAndTermination>IF</pathAndTermination></procedureLeg>
+                </finalApproach>
+              </approach>
+            </airport>
+          </airports>
+        </AeroPublication>
+        """;
+    Result result = run(xml.getBytes(StandardCharsets.UTF_8), "-f", "-", "-c", "Approach", "-i", "KXYZ/R09");
+
+    assertEquals("""
+        KXYZ R09 — Approach (2 legs)
+          Transition ALPHA | Aircraft: categories A, B; jets
+            010 IF ALPHA
+          Final approach R09 | Aircraft: helicopters
+            010 IF BRAVO
+        """, result.out().replace("\r\n", "\n"));
+  }
+
+  @Test
   void keepsGenericSummariesForOtherElements() {
     Result result = run(XML, "-f", "-", "-c", "Localizer", "-i", "KBOS/IBOS");
 

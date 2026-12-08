@@ -153,6 +153,33 @@ class ArincTextCliTest {
   }
 
   @Test
+  void showsEachAircraftCategorysCodingOfATransitionSeparately() {
+    // GOSHI coded twice from supplement 20 on, in column 26: for categories A and B (F), then for helicopters (H).
+    List<String> goshi = CIFP_TEXT.lines().filter(line -> line.startsWith("SUSAP KBOSK6FI04R  AGOSHI")).toList();
+    List<String> text = new java.util.ArrayList<>();
+    for (String line : CIFP_TEXT.lines().toList()) {
+      if (line.equals(goshi.get(0))) {
+        goshi.forEach(leg -> text.add(leg.substring(0, 25) + "F" + leg.substring(26)));
+        goshi.forEach(leg -> text.add(leg.substring(0, 25) + "H" + leg.substring(26)));
+      } else if (!goshi.contains(line)) {
+        text.add(line);
+      }
+    }
+    String out = run(text(text), "-f", "-", "-s", "20", "-c", "Approach", "-i", "KBOS/I04R").out();
+
+    assertAll(
+        () -> assertTrue(out.contains(String.join(System.lineSeparator(),
+            "  Transition GOSHI (route type A) | Aircraft: F (categories A, B)",
+            "    010 IF GOSHI  42.036414, -71.163094    alt @6000  spd -210 kt",
+            "    020 TF WINNI  42.117142, -71.124506    alt +4000",
+            "  Transition GOSHI (route type A) | Aircraft: H (helicopters)",
+            "    010 IF GOSHI  42.036414, -71.163094    alt @6000  spd -210 kt",
+            "    020 TF WINNI  42.117142, -71.124506    alt +4000")), out),
+        () -> assertTrue(out.lines().anyMatch("  Common route (route type I)"::equals), out)
+    );
+  }
+
+  @Test
   void showsTheCenterOfAnArcOnItsLeg() {
     Result result = run(text(withLeg(NABBO, line -> center(line, "BOS", ' ').substring(0, 47) + "RF"
         + center(line, "BOS", ' ').substring(49))), "-f", "-", "-s", "19", "-c", "Approach", "-i", "KBOS/I04R");
