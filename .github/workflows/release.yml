@@ -1,0 +1,77 @@
+name: release
+
+# Releases main as the next CLI release for its Boogie version: the Boogie version in gradle/libs.versions.toml plus a
+# release number one higher than the last tag for that Boogie version, e.g. 8.1.1-1, 8.1.1-2, then 8.2.0-1. The tag is
+# the version itself, like Boogie's tags. Start it from the Actions tab.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+
+    - name: Choose the version
+      id: version
+      run: |
+        boogie=$(sed -n 's/^boogie = "\(.*\)"$/\1/p' gradle/libs.versions.toml)
+        if [[ -z "$boogie" ]]; then
+          echo "No boogie version in gradle/libs.versions.toml" >&2
+          exit 1
+        fi
+        last=$(git tag --list "$boogie-*" | sed "s/^$boogie-//" | grep -E '^[0-9]+$' | sort -n | tail -1)
+        release=$(( ${last:-0} + 1 ))
+        echo "boogie=$boogie" >> "$GITHUB_OUTPUT"
+        echo "release=$release" >> "$GITHUB_OUTPUT"
+        echo "version=$boogie-$release" >> "$GITHUB_OUTPUT"
+        echo "Releasing $boogie-$release"
+
+    - name: Set up JDK 17
+      uses: actions/setup-java@03ad4de0992f5dab5e18fcb136590ce7c4a0ac95 # v5.6.0
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+
+    - name: Setup Gradle
+      uses: gradle/actions/setup-gradle@3f131e8634966bd73d06cc69884922b02e6faf92 # v6.2.0
+
+    - name: Test and package
+      run: ./gradlew test installDist distTar distZip -PcliRelease=${{ steps.version.outputs.release }}
+
+    - name: Check the packaged version
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+        BOOGIE: ${{ steps.version.outputs.boogie }}
+      run: |
+        printed=$(build/install/boogie/bin/boogie --version)
+        echo "$printed"
+        [[ "$printed" == "boogie $VERSION (Boogie $BOOGIE)" ]]
+
+    - name: Checksums
+      working-directory: build/distributions
+      run: |
+        for file in boogie-*; do
+          sha256sum "$file" > "$file.sha256"
+        done
+        ls -l
+
+    - name: Create the release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ steps.version.outputs.version }}
+        BOOGIE: ${{ steps.version.outputs.boogie }}
+      run: |
+        gh release create "$VERSION" build/distributions/boogie-* \
+          --target "$GITHUB_SHA" \
+          --title "boogie $VERSION" \
+          --notes "Built with Boogie $BOOGIE. Install: download boogie-$VERSION.tar.gz, extract it, and run bin/boogie (Java 17 or later)."

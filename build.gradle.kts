@@ -6,16 +6,14 @@ plugins {
 }
 
 group = "org.mitre.boogie"
-// The CLI is released in lockstep with Boogie: its version is the Boogie version it is built against, or a CLI-only
-// revision of it (8.1.0, 8.1.0-1, 8.1.0-2, ...). cliRevision names the revision with its Boogie version, e.g.
-// 8.1.0-1, and is ignored once Boogie's version changes, so a dependency update needs no other edit.
+// Releases are numbered after the Boogie version they are built against: 8.1.1-1, 8.1.1-2, then 8.2.0-1. The release
+// workflow passes the number as -PcliRelease=N; other builds are versioned with the Boogie version alone.
 val boogieVersion: String = libs.versions.boogie.get()
-val cliRevision: String? = providers.gradleProperty("cliRevision").orNull?.trim()?.takeIf { it.isNotEmpty() }
-val revision = cliRevision?.let { Regex("(.+)-([1-9][0-9]*)").matchEntire(it) }
-    ?: cliRevision?.let {
-        throw GradleException("cliRevision must be empty or BOOGIE_VERSION-N, e.g. $boogieVersion-1, not '$it'.")
-    }
-version = if (revision != null && revision.groupValues[1] == boogieVersion) cliRevision!! else boogieVersion
+val cliRelease: String? = providers.gradleProperty("cliRelease").orNull?.trim()?.takeIf { it.isNotEmpty() }
+if (cliRelease != null && !cliRelease.matches(Regex("[1-9][0-9]*"))) {
+    throw GradleException("cliRelease must be a positive integer, not '$cliRelease'.")
+}
+version = if (cliRelease == null) boogieVersion else "$boogieVersion-$cliRelease"
 
 repositories {
     mavenCentral()
@@ -54,6 +52,12 @@ val generateVersionResource = tasks.register<WriteProperties>("generateVersionRe
 }
 sourceSets.main {
     resources.srcDir(files(versionResources).builtBy(generateVersionResource))
+}
+
+// Homebrew and most users expect a gzipped tarball.
+tasks.distTar {
+    compression = Compression.GZIP
+    archiveExtension.set("tar.gz")
 }
 
 tasks.jar {

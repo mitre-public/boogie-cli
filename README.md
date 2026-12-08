@@ -33,10 +33,30 @@ KBOS I04R — Approach (8 legs)
   Transition GOSHI (route type A)
     010 IF GOSHI  42.036414, -71.163094    alt @6000  spd -210 kt
     020 TF WINNI  42.117142, -71.124506    alt +4000
-  Common route (route type I)
+  Common route (route type I) | MSA center: BOS
     010 IF WINNI  42.117142, -71.124506    alt J4000/1700  nav IBOS 214.7°/16.9 NM @ 42.382214, -70.996719
     011 CF NABBO  42.195189, -71.087000    crs 35°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM @ 42.382214, -70.996719
     ...
+```
+
+Each transition's header shows the centers of the minimum sector altitudes (MSAs) its legs refer to; a
+transition can refer to several, and text input adds each one's multiple code, e.g. `LGA (B)`. Only RF legs
+show a `center`, the center of their arc.
+
+Transitions coded for particular aircraft show them, e.g. `Aircraft: F (categories A, B)` from column 26 of
+ARINC 424-20 and later text, or `Aircraft: categories A, B; jets` from XML. A transition coded once for each
+category or type is shown once for each coding.
+
+From ARINC 424 XML, a transition with a terminal arrival area (TAA) shows it before its legs: its position
+(straight-in or center fix, left base or right base), IAF, then each sector's bearings, distances, minimum
+altitude, and `PT` or `NoPT`:
+
+```text
+  Transition ALPHA | Aircraft: categories A, B; jets
+    TAA left base | IAF: ALPHA | Bearings from: BRAVO
+      120°–300°  0–30 NM  alt 4000 ft  NoPT
+      300°–120°  30 NM  alt 6000 ft  PT
+    010 IF ALPHA
 ```
 
 Coordinates are latitude, longitude in decimal degrees, rounded to six decimal places.
@@ -87,20 +107,17 @@ the launcher needs the adjacent `lib` directory. Create distributable archives w
 
 ## Versioning
 
-The CLI's version is the Boogie version it is built against: `boogie` in `gradle/libs.versions.toml`
-sets the `boogie-arinc` and `boogie-dafif` dependencies, which Boogie releases together, and the CLI
-version. CLI-only releases against the same Boogie version add a revision, set with `cliRevision` in
-`gradle.properties` as the full version, so it applies only to the Boogie version it names:
+Releases are numbered after the Boogie version they are built against: `boogie` in
+`gradle/libs.versions.toml` (which sets both `boogie-arinc` and `boogie-dafif`, released together),
+then a release number. With Boogie 8.1.1 the releases are `8.1.1-1`, `8.1.1-2`, …; after an update to
+Boogie 8.2.0 they start again at `8.2.0-1`. Each release is tagged with its version, as Boogie's are.
 
-| Release | `boogie` | `cliRevision` | Version |
-| --- | --- | --- | --- |
-| New Boogie version | `8.1.0` | (empty) | `8.1.0` |
-| CLI fix, same Boogie | `8.1.0` | `8.1.0-1` | `8.1.0-1` |
-| Another CLI fix | `8.1.0` | `8.1.0-2` | `8.1.0-2` |
-| Next Boogie version | `8.2.0` | `8.1.0-2` (stale, ignored) | `8.2.0` |
-
-A Boogie update therefore changes only `libs.versions.toml`. Dependabot proposes those updates (see
-[Dependency updates](#dependency-updates)). Tag each release `v<version>`, e.g. `v8.1.0-1`.
+To release, run **Actions → release → Run workflow** on `main`. It picks the next number from the
+existing tags for the current Boogie version, tests, builds `boogie-VERSION.tar.gz` and `.zip` with
+SHA-256 checksums, checks that the packaged command prints that version, and creates the GitHub release
+and tag. Nothing in the repository records the number, so a Boogie update needs only the
+`libs.versions.toml` change. Builds outside the workflow are versioned with the Boogie version alone,
+e.g. `8.1.1`; pass `-PcliRelease=N` to build a numbered release by hand.
 
 ## Options
 
@@ -271,9 +288,9 @@ checks run.
 ### Dependency updates
 
 Dependabot (`.github/dependabot.yml`) checks Maven Central daily and opens one pull request when Boogie
-releases, updating `boogie` in `gradle/libs.versions.toml`. That also sets the CLI's version, and a stale
-`cliRevision` is ignored, so the pull request is complete as opened. Its CI runs the unit, integration
-and smoke tests against the new Boogie; merge it and tag the release. Other Gradle dependencies are
+releases, updating `boogie` in `gradle/libs.versions.toml`, which is all a Boogie update needs. Its CI
+runs the unit, integration and smoke tests against the new Boogie; merge it, then run the release
+workflow, which numbers the release from 1 for the new Boogie version. Other Gradle dependencies are
 grouped into a second daily pull request, and the pinned GitHub Actions into a weekly one.
 
 Dependabot's pull requests read **Dependabot** secrets rather than Actions secrets, so add the same deploy
