@@ -91,20 +91,17 @@ the launcher needs the adjacent `lib` directory. Create distributable archives w
 
 ## Versioning
 
-The CLI's version is the Boogie version it is built against: `boogie` in `gradle/libs.versions.toml`
-sets the `boogie-arinc` and `boogie-dafif` dependencies, which Boogie releases together, and the CLI
-version. CLI-only releases against the same Boogie version add a revision, set with `cliRevision` in
-`gradle.properties` as the full version, so it applies only to the Boogie version it names:
+Releases are numbered after the Boogie version they are built against: `boogie` in
+`gradle/libs.versions.toml` (which sets both `boogie-arinc` and `boogie-dafif`, released together),
+then a release number. With Boogie 8.1.1 the releases are `8.1.1-1`, `8.1.1-2`, …; after an update to
+Boogie 8.2.0 they start again at `8.2.0-1`. Each release is tagged with its version, as Boogie's are.
 
-| Release | `boogie` | `cliRevision` | Version |
-| --- | --- | --- | --- |
-| New Boogie version | `8.1.0` | (empty) | `8.1.0` |
-| CLI fix, same Boogie | `8.1.0` | `8.1.0-1` | `8.1.0-1` |
-| Another CLI fix | `8.1.0` | `8.1.0-2` | `8.1.0-2` |
-| Next Boogie version | `8.2.0` | `8.1.0-2` (stale, ignored) | `8.2.0` |
-
-A Boogie update therefore changes only `libs.versions.toml`. Dependabot proposes those updates (see
-[Dependency updates](#dependency-updates)). Tag each release `v<version>`, e.g. `v8.1.0-1`.
+To release, run **Actions → release → Run workflow** on `main`. It picks the next number from the
+existing tags for the current Boogie version, tests, builds `boogie-VERSION.tar.gz` and `.zip` with
+SHA-256 checksums, checks that the packaged command prints that version, and creates the GitHub release
+and tag. Nothing in the repository records the number, so a Boogie update needs only the
+`libs.versions.toml` change. Builds outside the workflow are versioned with the Boogie version alone,
+e.g. `8.1.1`; pass `-PcliRelease=N` to build a numbered release by hand.
 
 ## Options
 
@@ -275,9 +272,9 @@ checks run.
 ### Dependency updates
 
 Dependabot (`.github/dependabot.yml`) checks Maven Central daily and opens one pull request when Boogie
-releases, updating `boogie` in `gradle/libs.versions.toml`. That also sets the CLI's version, and a stale
-`cliRevision` is ignored, so the pull request is complete as opened. Its CI runs the unit, integration
-and smoke tests against the new Boogie; merge it and tag the release. Other Gradle dependencies are
+releases, updating `boogie` in `gradle/libs.versions.toml`, which is all a Boogie update needs. Its CI
+runs the unit, integration and smoke tests against the new Boogie; merge it, then run the release
+workflow, which numbers the release from 1 for the new Boogie version. Other Gradle dependencies are
 grouped into a second daily pull request, and the pinned GitHub Actions into a weekly one.
 
 Dependabot's pull requests read **Dependabot** secrets rather than Actions secrets, so add the same deploy
