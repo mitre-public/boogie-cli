@@ -41,13 +41,14 @@ final class XmlRecordReader {
   }
 
   /**
-   * Reads like {@link #read(InputStream, Set, BiPredicate)} and also records, for every element outside the selected
-   * records that has a {@code referenceId} attribute and a {@code location} child, its coordinates by reference ID. Legs
-   * refer to their fixes by these IDs, e.g. {@code <fixRef>}.
+   * Reads like {@link #read(InputStream, Set, BiPredicate)} and also records, outside the selected records, the
+   * coordinates of every element that has a {@code referenceId} attribute and a {@code location} child, and every
+   * {@code taa} element, by reference ID. Legs refer to their fixes by these IDs, e.g. {@code <fixRef>}, and approach
+   * transitions to their terminal arrival areas with {@code <taaRef>}.
    *
-   * @param locations receives coordinates by reference ID, or {@code null} to skip indexing
+   * @param references receives the referenced records, or {@code null} to skip indexing
    */
-  static void read(InputStream source, Set<String> elementNames, Map<String, String> locations,
+  static void read(InputStream source, Set<String> elementNames, XmlReferences references,
       BiPredicate<XmlElement, String> consumer) throws XMLStreamException {
     requireNonNull(source, "source");
     requireNonNull(elementNames, "elementNames");
@@ -85,11 +86,16 @@ final class XmlRecordReader {
           } else if (name.equals("identifier") && parent != null && parent.isPort() && parent.identifier == null) {
             // Leaves the reader on the identifier's end event, so the identifier is neither pushed nor popped.
             parent.identifier = reader.getElementText().strip();
-          } else if (locations != null && name.equals("location") && parent != null && parent.referenceId != null
+          } else if (references != null && name.equals("location") && parent != null && parent.referenceId != null
               && !parent.located) {
             // Leaves the reader on the location's end event, so it is neither pushed nor popped.
             parent.located = true;
-            RecordSummary.location(readElement(reader)).ifPresent(location -> locations.put(parent.referenceId, location));
+            RecordSummary.location(readElement(reader))
+                .ifPresent(location -> references.locations().put(parent.referenceId, location));
+          } else if (references != null && name.equals("taa") && reader.getAttributeValue(null, "referenceId") != null) {
+            // Leaves the reader on the TAA's end event, so it is neither pushed nor popped.
+            String referenceId = reader.getAttributeValue(null, "referenceId");
+            references.taas().put(referenceId, readElement(reader));
           } else {
             ancestors.push(new Ancestor(name, reader.getAttributeValue(null, "referenceId")));
           }

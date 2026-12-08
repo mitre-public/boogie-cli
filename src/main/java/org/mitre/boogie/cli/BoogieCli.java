@@ -9,7 +9,6 @@ import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -144,29 +143,29 @@ public final class BoogieCli {
 
     if (xml && RecordSummary.hasLegs(options.record) && reopen != null) {
       // Legs refer to fixes defined anywhere in the document, often after them, so fixes are indexed in a first pass.
-      Map<String, String> locations = new HashMap<>();
+      XmlReferences references = XmlReferences.create();
       try (InputStream first = reopen.open()) {
-        XmlRecordReader.read(first, Set.of(), locations, (record, port) -> true);
+        XmlRecordReader.read(first, Set.of(), references, (record, port) -> true);
       }
       XmlRecordReader.read(input, RecordSummary.elementNames(options.record), (record, port) -> {
         if (!RecordSummary.matches(record, port, options.identifier)) {
           return true;
         }
-        return print(RecordSummary.format(record, port, locations), matches, options, stdout);
+        return print(RecordSummary.format(record, port, references), matches, options, stdout);
       });
     } else if (xml && RecordSummary.hasLegs(options.record)) {
       // Standard input is read once, so matching procedures and airways are held until the end of the document, by
       // when every fix has been seen.
-      Map<String, String> locations = new HashMap<>();
+      XmlReferences references = XmlReferences.create();
       List<Map.Entry<XmlElement, String>> held = new ArrayList<>();
-      XmlRecordReader.read(input, RecordSummary.elementNames(options.record), locations, (record, port) -> {
+      XmlRecordReader.read(input, RecordSummary.elementNames(options.record), references, (record, port) -> {
         if (held.size() < options.limit && RecordSummary.matches(record, port, options.identifier)) {
           held.add(Map.entry(record, port));
         }
         return true;
       });
       for (Map.Entry<XmlElement, String> record : held) {
-        if (!print(RecordSummary.format(record.getKey(), record.getValue(), locations), matches, options, stdout)) {
+        if (!print(RecordSummary.format(record.getKey(), record.getValue(), references), matches, options, stdout)) {
           break;
         }
       }

@@ -47,6 +47,18 @@ Transitions coded for particular aircraft show them, e.g. `Aircraft: F (categori
 ARINC 424-20 and later text, or `Aircraft: categories A, B; jets` from XML. A transition coded once for each
 category or type is shown once for each coding.
 
+From ARINC 424 XML, a transition with a terminal arrival area (TAA) shows it before its legs: its position
+(straight-in or center fix, left base or right base), IAF, then each sector's bearings, distances, minimum
+altitude, and `PT` or `NoPT`:
+
+```text
+  Transition ALPHA | Aircraft: categories A, B; jets
+    TAA left base | IAF: ALPHA | Bearings from: BRAVO
+      120°–300°  0–30 NM  alt 4000 ft  NoPT
+      300°–120°  30 NM  alt 6000 ft  PT
+    010 IF ALPHA
+```
+
 Coordinates are latitude, longitude in decimal degrees, rounded to six decimal places.
 Missing values appear as `-`.
 

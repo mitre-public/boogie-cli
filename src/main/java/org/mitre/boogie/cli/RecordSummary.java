@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * Formats compact record summaries for the {@code v23_4} XML field layout, matching the fixed-width text views.
@@ -110,13 +111,15 @@ final class RecordSummary {
   }
 
   static String format(XmlElement record, String port) {
-    return format(record, port, Map.of());
+    return format(record, port, XmlReferences.NONE);
   }
 
   /**
-   * Formats a record, showing the coordinates of procedure and airway fixes found in {@code locations} by reference ID.
+   * Formats a record, showing the coordinates of procedure and airway fixes and the terminal arrival areas of approach
+   * transitions found in {@code references}.
    */
-  static String format(XmlElement record, String port, Map<String, String> locations) {
+  static String format(XmlElement record, String port, XmlReferences references) {
+    Map<String, String> locations = references.locations();
     StringBuilder result = new StringBuilder();
     switch (record.name().toLowerCase(Locale.ROOT)) {
       case "airport" -> airport(result, record);
@@ -126,7 +129,7 @@ final class RecordSummary {
       case "ndb", "terminalndb" -> ndb(result, record, port);
       case "vhfnavaid" -> vhf(result, record);
       case "airway" -> airway(result, record, locations);
-      case "sid", "star", "approach" -> procedure(result, record, port, locations);
+      case "sid", "star", "approach" -> procedure(result, record, port, locations, references.taas());
       default -> generic(result, record, port);
     }
     return result.toString();
@@ -296,7 +299,8 @@ final class RecordSummary {
     }
   }
 
-  private static void procedure(StringBuilder result, XmlElement procedure, String port, Map<String, String> locations) {
+  private static void procedure(StringBuilder result, XmlElement procedure, String port, Map<String, String> locations,
+      Map<String, XmlElement> taas) {
     String type = switch (procedure.name()) {
       case "sid" -> "SID";
       case "star" -> "STAR";
@@ -314,6 +318,13 @@ final class RecordSummary {
         text(procedure, "isRnav").equals("true") ? "RNAV" : ""
     ));
 
+    // TAAs name their IAF by reference; the procedure's own legs give its identifier.
+    Map<String, String> fixes = new LinkedHashMap<>();
+    sections.stream()
+        .flatMap(section -> section.children("procedureLeg").stream())
+        .filter(leg -> !text(leg, "fixRef").isEmpty() && !text(leg, "fixIdent").isEmpty())
+        .forEach(leg -> fixes.putIfAbsent(text(leg, "fixRef"), text(leg, "fixIdent")));
+
     // One column for the whole procedure, so that every section lines up.
     List<String> column = locationColumn(sections.stream()
         .flatMap(section -> section.children("procedureLeg").stream())
@@ -329,6 +340,10 @@ final class RecordSummary {
           labelled("Aircraft", aircraft(section)),
           labelled("MSA center", msaCenters(sectionLegs))
       ));
+      String taaRef = text(section, "taaRef");
+      if (!taaRef.isEmpty()) {
+        taa(result, taaRef, taas.get(taaRef), fixes);
+      }
       List<String> sectionColumn = column.subList(offset, offset + sectionLegs.size());
       offset += sectionLegs.size();
       for (int i = 0; i < sectionLegs.size(); i++) {
@@ -350,6 +365,46 @@ final class RecordSummary {
             navaid(leg, locations)
         ));
       }
+    }
+  }
+
+  /**
+   * Shows the terminal arrival area a section refers to, e.g. {@code TAA left base | IAF GOSHI}, then each of its
+   * sectors: bearings, distances from the fix the bearings are measured from, minimum altitude and whether a procedure
+   * turn is required.
+   */
+  private static void taa(StringBuilder result, String reference, XmlElement taa, Map<String, String> fixes) {
+    if (taa == null) {
+      line(result, "  TAA " + reference + " (not in the input)");
+      return;
+    }
+    String iaf = fixes.getOrDefault(text(taa, "taaIafWaypointRef"), "");
+    String from = fixes.getOrDefault(text(taa, "sectorBearingWaypointRef"), "");
+    line(result, "  " + joined(
+        " | ",
+        "TAA " + switch (text(taa, "taaFixPositionIndicator")) {
+          case "StraightInOrCenterFix" -> "straight-in or center fix";
+          case "LeftBase" -> "left base";
+          case "RightBase" -> "right base";
+          default -> text(taa, "taaFixPositionIndicator");
+        },
+        labelled("IAF", iaf),
+        from.equals(iaf) ? "" : labelled("Bearings from", from)
+    ));
+    String bearing = text(taa, "magneticTrueIndicator").equals("True") ? "°T" : "°";
+    for (XmlElement sector : taa.children("sectorTaaDetails")) {
+      String begin = number(text(sector, "sectorBearingBegin"));
+      String end = number(text(sector, "sectorBearingEnd"));
+      String start = number(text(sector, "sectorRadiusStart"));
+      String stop = number(text(sector, "sectorRadiusEnd"));
+      String radius = number(text(sector, "sectorRadius"));
+      String turn = text(sector, "procedureTurn");
+      line(result, "    " + String.join("  ", Stream.of(
+          begin.isEmpty() || end.isEmpty() ? "" : begin + bearing + "–" + end + bearing,
+          !start.isEmpty() && !stop.isEmpty() ? start + "–" + stop + " NM" : radius.isEmpty() ? "" : radius + " NM",
+          tag("alt", number(text(sector, "sectorAltitude")), "ft"),
+          turn.equals("true") ? "PT" : turn.equals("false") ? "NoPT" : ""
+      ).filter(part -> !part.isEmpty()).toList()));
     }
   }
 

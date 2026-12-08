@@ -227,6 +227,67 @@ class ArincXmlCliTest {
   }
 
   @Test
+  void showsEachTransitionsTerminalArrivalArea(@TempDir Path temp) throws IOException {
+    // The TAA follows the approach that refers to it; the final approach refers to one that is not in the input.
+    String xml = """
+        <AeroPublication>
+          <airports>
+            <airport referenceId="a1"><identifier>KXYZ</identifier>
+              <approach referenceId="p1"><identifier>R09</identifier>
+                <approachTransition><identifier>ALPHA</identifier>
+                  <procedureDesignAircraftCategory>
+                    <isCategoryA>true</isCategoryA><isCategoryB>true</isCategoryB><isCategoryC>false</isCategoryC>
+                    <isCategoryHelicopter>false</isCategoryHelicopter>
+                  </procedureDesignAircraftCategory>
+                  <procedureDesignAircraftType><isTypeJet>true</isTypeJet><isTypeProp>false</isTypeProp></procedureDesignAircraftType>
+                  <taaRef>t1</taaRef>
+                  <procedureLeg><sequenceNumber>10</sequenceNumber><fixIdent>ALPHA</fixIdent><fixRef>w1</fixRef>
+                    <pathAndTermination>IF</pathAndTermination></procedureLeg>
+                </approachTransition>
+                <finalApproach><identifier>R09</identifier>
+                  <procedureDesignAircraftCategory><isCategoryHelicopter>true</isCategoryHelicopter></procedureDesignAircraftCategory>
+                  <taaRef>gone</taaRef>
+                  <procedureLeg><sequenceNumber>10</sequenceNumber><fixIdent>BRAVO</fixIdent><fixRef>w2</fixRef>
+                    <pathAndTermination>IF</pathAndTermination></procedureLeg>
+                </finalApproach>
+              </approach>
+              <taa referenceId="t1">
+                <magneticTrueIndicator>Magnetic</magneticTrueIndicator>
+                <taaFixPositionIndicator>LeftBase</taaFixPositionIndicator>
+                <sectorTaaDetails><sectorAltitude>4000</sectorAltitude><sectorBearingBegin>120</sectorBearingBegin>
+                  <sectorBearingEnd>300</sectorBearingEnd><sectorRadiusStart>0</sectorRadiusStart>
+                  <sectorRadiusEnd>30</sectorRadiusEnd><procedureTurn>false</procedureTurn></sectorTaaDetails>
+                <sectorTaaDetails><sectorAltitude>6000</sectorAltitude><sectorBearingBegin>300</sectorBearingBegin>
+                  <sectorBearingEnd>120</sectorBearingEnd><sectorRadius>30</sectorRadius>
+                  <procedureTurn>true</procedureTurn></sectorTaaDetails>
+                <taaIafWaypointRef>w1</taaIafWaypointRef>
+                <sectorBearingWaypointRef>w2</sectorBearingWaypointRef>
+              </taa>
+            </airport>
+          </airports>
+        </AeroPublication>
+        """;
+    Result result = run(xml.getBytes(StandardCharsets.UTF_8), "-f", "-", "-c", "Approach", "-i", "KXYZ/R09");
+    Path file = Files.writeString(temp.resolve("taa.xml"), xml);
+    Result fromFile = run(new byte[0], "-f", file.toString(), "-c", "Approach", "-i", "KXYZ/R09");
+
+    assertAll(
+        () -> assertEquals("""
+            KXYZ R09 — Approach (2 legs)
+              Transition ALPHA | Aircraft: categories A, B; jets
+                TAA left base | IAF: ALPHA | Bearings from: BRAVO
+                  120°–300°  0–30 NM  alt 4000 ft  NoPT
+                  300°–120°  30 NM  alt 6000 ft  PT
+                010 IF ALPHA
+              Final approach R09 | Aircraft: helicopters
+                TAA gone (not in the input)
+                010 IF BRAVO
+            """, result.out().replace("\r\n", "\n")),
+        () -> assertEquals(result.out(), fromFile.out(), "a file is indexed in a first pass instead")
+    );
+  }
+
+  @Test
   void keepsGenericSummariesForOtherElements() {
     Result result = run(XML, "-f", "-", "-c", "Localizer", "-i", "KBOS/IBOS");
 
