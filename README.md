@@ -33,11 +33,15 @@ KBOS I04R — Approach (8 legs)
   Transition GOSHI (route type A)
     010 IF GOSHI  42.036414, -71.163094    alt @6000  spd -210 kt
     020 TF WINNI  42.117142, -71.124506    alt +4000
-  Common route (route type I)
+  Common route (route type I) | MSA center: BOS
     010 IF WINNI  42.117142, -71.124506    alt J4000/1700  nav IBOS 214.7°/16.9 NM @ 42.382214, -70.996719
     011 CF NABBO  42.195189, -71.087000    crs 35°  dist 5 NM  alt +3000  nav IBOS 214.7°/11.9 NM @ 42.382214, -70.996719
     ...
 ```
+
+Each transition's header shows the centers of the minimum sector altitudes (MSAs) its legs refer to; a
+transition can refer to several, and text input adds each one's multiple code, e.g. `LGA (B)`. Only RF legs
+show a `center`, the center of their arc.
 
 Coordinates are latitude, longitude in decimal degrees, rounded to six decimal places.
 Missing values appear as `-`.

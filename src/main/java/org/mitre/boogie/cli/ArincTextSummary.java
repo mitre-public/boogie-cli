@@ -19,6 +19,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.mitre.boogie.cli.ArincTextReader.TextRecord;
 import org.mitre.tdp.boogie.arinc.ArincRecord;
@@ -281,16 +282,23 @@ final class ArincTextSummary {
         text(first, "airportIdentifier") + " " + text(first, "sidStarIdentifier"),
         type + " (" + legs.size() + (legs.size() == 1 ? " leg)" : " legs)")
     );
-
     String transition = null;
     for (int i = 0; i < legs.size(); i++) {
       ArincRecord leg = legs.get(i);
-      String current = text(leg, "routeType") + "|" + text(leg, "transitionIdentifier");
+      String current = transitionKey(leg);
       if (!current.equals(transition)) {
         transition = current;
+        int end = i;
+        while (end < legs.size() && transitionKey(legs.get(end)).equals(current)) {
+          end++;
+        }
         String name = text(leg, "transitionIdentifier");
-        line(result, (name.isEmpty() ? "Common route" : "Transition " + name)
-            + " (route type " + missing(text(leg, "routeType")) + ")");
+        line(result, joined(
+            " | ",
+            (name.isEmpty() ? "Common route" : "Transition " + name)
+                + " (route type " + missing(text(leg, "routeType")) + ")",
+            labelled("MSA center", msaCenters(legs.subList(i, end)))
+        ));
       }
       line(result, legAt(
           sequence(raw(leg, "sequenceNumber"), 3),
@@ -304,10 +312,39 @@ final class ArincTextSummary {
           speed(leg),
           tag("vpa", text(leg, "verticalAngle"), "°"),
           tag("arc", text(leg, "arcRadius"), "NM"),
-          tag("center", text(leg, "centerFixIdentifier"), ""),
+          tag("center", isArc(leg) ? text(leg, "centerFixIdentifier") : "", ""),
           navaid(leg, navaidLocations.get(i))
       ));
     }
+  }
+
+  private static String transitionKey(ArincRecord leg) {
+    return text(leg, "routeType") + "|" + text(leg, "transitionIdentifier");
+  }
+
+  /**
+   * The minimum sector altitudes a transition's legs refer to, each as its center fix with the multiple code (column
+   * 112) that tells apart several MSAs about one center, e.g. {@code LGA (B)}. A transition can refer to more than one.
+   */
+  private static String msaCenters(List<ArincRecord> legs) {
+    return legs.stream()
+        .filter(leg -> !isArc(leg))
+        .filter(leg -> !text(leg, "centerFixIdentifier").isEmpty())
+        .map(leg -> {
+          String code = raw(leg, "multiCd");
+          return text(leg, "centerFixIdentifier") + (code.isEmpty() ? "" : " (" + code + ")");
+        })
+        .distinct()
+        .collect(Collectors.joining(", "));
+  }
+
+  /**
+   * Whether a leg is an RF leg, whose center fix is the center of its arc. On other procedure legs the center fix field
+   * holds the fix the transition's minimum sector altitude is based on, which belongs to the transition rather than the
+   * leg that carries it.
+   */
+  private static boolean isArc(ArincRecord leg) {
+    return text(leg, "pathTerm").equals("RF");
   }
 
   private static String altitude(ArincRecord leg) {

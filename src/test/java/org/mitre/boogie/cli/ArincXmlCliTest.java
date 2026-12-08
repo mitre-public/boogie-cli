@@ -66,7 +66,10 @@ class ArincXmlCliTest {
     assertAll(
         () -> assertEquals(0, result.status()),
         () -> assertTrue(result.out().startsWith("KBOS I04R — Approach (8 legs)"), result.out()),
-        () -> assertTrue(result.out().contains("Approach type: Ils"), result.out()),
+        () -> assertTrue(result.out().lines().anyMatch("  Approach type: Ils"::equals), result.out()),
+        () -> assertTrue(result.out().contains(
+            "  Final approach (glide slope intercept 1700 ft) | MSA center: BOS" + System.lineSeparator()), result.out()),
+        () -> assertFalse(result.out().contains("center BOS"), result.out()),
         () -> assertTrue(result.out().lines().anyMatch("  Transition GOSHI"::equals), result.out()),
         () -> assertTrue(result.out().contains("Final approach (glide slope intercept 1700 ft)"), result.out()),
         () -> assertTrue(result.out().contains("030 CF RW04R  42.354042, -71.010353    crs 35°  dist 5.1 NM  alt @69  vpa -3°"

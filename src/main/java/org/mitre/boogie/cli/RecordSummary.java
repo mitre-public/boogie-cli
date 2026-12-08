@@ -321,9 +321,13 @@ final class RecordSummary {
     int offset = 0;
     for (XmlElement section : sections) {
       String intercept = text(section, "glideSlopeInterceptAltitude");
-      line(result, joined(" ", sectionName(procedure.name(), section.name()), text(section, "identifier"))
-          + (intercept.isEmpty() ? "" : " (glide slope intercept " + intercept + " ft)"));
       List<XmlElement> sectionLegs = section.children("procedureLeg");
+      line(result, joined(
+          " | ",
+          joined(" ", sectionName(procedure.name(), section.name()), text(section, "identifier"))
+              + (intercept.isEmpty() ? "" : " (glide slope intercept " + intercept + " ft)"),
+          labelled("MSA center", msaCenters(sectionLegs))
+      ));
       List<String> sectionColumn = column.subList(offset, offset + sectionLegs.size());
       offset += sectionLegs.size();
       for (int i = 0; i < sectionLegs.size(); i++) {
@@ -341,11 +345,28 @@ final class RecordSummary {
             constraint("spd", leg, "speedLimit"),
             tag("vpa", number(text(leg, "verticalAngle")), "°"),
             tag("arc", number(text(leg, "arcRadius")), "NM"),
-            tag("center", text(leg, "centerFix"), ""),
+            tag("center", isArc(leg) ? text(leg, "centerFix") : "", ""),
             navaid(leg, locations)
         ));
       }
     }
+  }
+
+  /**
+   * The centers of the minimum sector altitudes a section's legs refer to. On legs other than RF the center fix is the
+   * fix the MSA is based on, which belongs to the section (each transition can have its own) rather than to the leg.
+   */
+  private static String msaCenters(List<XmlElement> legs) {
+    return legs.stream()
+        .filter(leg -> !isArc(leg))
+        .map(leg -> text(leg, "centerFix"))
+        .filter(center -> !center.isEmpty())
+        .distinct()
+        .collect(Collectors.joining(", "));
+  }
+
+  private static boolean isArc(XmlElement leg) {
+    return text(leg, "pathAndTermination").equals("RF");
   }
 
   /**
