@@ -81,6 +81,19 @@ A leg whose fix has no known coordinates (or no fix, such as a `VA` leg) leaves 
 the column is omitted when no leg of a procedure or airway has coordinates. A navaid without known
 coordinates is shown without the `@` part.
 
+## Install
+
+With [Homebrew](https://brew.sh), from the [mitre-public/aviation](https://github.com/mitre-public/homebrew-aviation)
+tap:
+
+```shell
+brew install mitre-public/aviation/boogie
+```
+
+It runs on Homebrew's `openjdk`; set `JAVA_HOME` to use another Java 17 or later. Otherwise download
+`boogie-VERSION.tar.gz` or `.zip` from [Releases](https://github.com/mitre-public/boogie-cli/releases), extract it, and
+run `bin/boogie` with Java 17 or later, or build it as below.
+
 ## Build and run
 
 Java 17 or later is required to build and run. From the repository root:
@@ -115,7 +128,8 @@ Boogie 8.2.0 they start again at `8.2.0-1`. Each release is tagged with its vers
 To release, run **Actions → release → Run workflow** on `main`. It picks the next number from the
 existing tags for the current Boogie version, tests, builds `boogie-VERSION.tar.gz` and `.zip` with
 SHA-256 checksums, checks that the packaged command prints that version, and creates the GitHub release
-and tag. Nothing in the repository records the number, so a Boogie update needs only the
+and tag. The tap's daily `brew bump` workflow then opens a pull request updating the Homebrew
+formula to the new release. Nothing in the repository records the number, so a Boogie update needs only the
 `libs.versions.toml` change. Builds outside the workflow are versioned with the Boogie version alone,
 e.g. `8.1.1`; pass `-PcliRelease=N` to build a numbered release by hand.
 
