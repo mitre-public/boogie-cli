@@ -291,7 +291,8 @@ after the records that use them, so procedure, airway and controlled airspace vi
 indexing coordinates; from standard input, they are shown at the end of the document. The views follow Boogie's v23_4 XML model. EXI input is not supported,
 and ZIP archives are read only as DAFIF releases.
 
-Record output goes to standard output; diagnostics go to standard error. Exit codes are `0`
+Record output goes to standard output; diagnostics go to standard error. Both are UTF-8 whatever the locale, so
+symbols such as `—`, `°` and `→` are not written as `?` where the locale is not UTF-8, e.g. `LANG=C`. Exit codes are `0`
 for success (including no matches), `1` for input/output or XML errors, and `2` for invalid
 arguments, including a class the chosen ARINC 424 supplement does not define.
 

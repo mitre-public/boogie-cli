@@ -1,9 +1,13 @@
 package org.mitre.boogie.cli;
 
 import java.io.BufferedInputStream;
+import java.io.BufferedOutputStream;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -65,10 +69,18 @@ public final class BoogieCli {
   /**
    * Runs the command and exits with its status.
    *
+   * <p>Output is written in UTF-8 whatever the locale: views use symbols such as {@code —}, {@code °} and {@code →},
+   * which {@code System.out} would write as {@code ?} where the locale is not UTF-8, e.g. {@code LANG=C}.
+   *
    * @param args command-line arguments; see {@code boogie --help}
    */
   public static void main(String[] args) {
-    System.exit(run(args, System.in, System.out, System.err));
+    PrintStream stdout = new PrintStream(
+        new BufferedOutputStream(new FileOutputStream(FileDescriptor.out), 1 << 16), false, StandardCharsets.UTF_8);
+    PrintStream stderr = new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
+    int status = run(args, System.in, stdout, stderr);
+    stdout.flush();
+    System.exit(status);
   }
 
   /**

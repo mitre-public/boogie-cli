@@ -124,6 +124,11 @@ if has "$data/cifp-2101.dat.gz"; then
   exits; quiet
   prints "2508 (A) — R-2508" "Segments (18):" "0180 GE great circle  37.200000, -118.584167 → 37.200000, -117.334167"
 
+  # Output is UTF-8 whatever the locale, so the heading's dash is not written as "?".
+  LC_ALL=C LANG=C run -f "$data/cifp-2101.dat.gz" -s 19 -c Airport -i KBOS
+  exits
+  prints "KBOS — GENERAL EDWARD LAWRENCE LOGAN" "Magnetic variation: 15° W"
+
   run -f "$data/cifp-2101.dat.gz" -s 19 -c Bogus
   exits 2
 fi
