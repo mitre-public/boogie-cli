@@ -358,8 +358,127 @@ class ArincTextCliTest {
     assertAll(
         () -> assertEquals(0, result.status()),
         () -> assertTrue(result.out().contains("Text (V18): Airport, Runway"), result.out()),
+        () -> assertTrue(result.out().contains("HoldingPattern, ControlledAirspace, RestrictiveAirspace, FirUir"),
+            result.out()),
         () -> assertTrue(result.out().contains("LocalizerGlideSlope"), result.out())
     );
+  }
+
+  /**
+   * The KBOS class B surface area and a shelf, each a circle about the airport, before the CIFP lines so that the
+   * airport defining their center follows them.
+   */
+  private static final List<String> CLASS_B = List.of(
+      columns(1, "SUSAUCK6TKBOS PAB", 20, "A", 21, "0010", 25, "1", 26, "B", 27, "C", 31, "CE",
+          52, "N42212680W070592240", 71, "0080", 82, "GND  A07000M", 94, "BOSTON AREA A", 124, "00001", 129, "2101"),
+      columns(1, "SUSAUCK6TKBOS PAB", 20, "B", 21, "0020", 25, "1", 26, "B", 31, "CE",
+          52, "N42212680W070592240", 71, "0105", 82, "02000M07000M", 94, "BOSTON AREA B", 124, "00002", 129, "2101")
+  );
+
+  @Test
+  void showsControlledAirspacesWithTheirCenterAndBoundary(@TempDir Path temp) throws IOException {
+    List<String> lines = new ArrayList<>(CLASS_B);
+    lines.addAll(CIFP_TEXT.lines().toList());
+    Result result = run(text(lines), "-f", "-", "-s", "19", "-c", "ControlledAirspace", "-i", "kbos");
+    Path file = Files.write(temp.resolve("airspace.dat"), text(lines));
+    Result fromFile = run(new byte[0], "-f", file.toString(), "-s", "19", "-c", "ControlledAirspace", "-i", "KBOS");
+
+    assertAll(
+        () -> assertEquals(0, result.status()),
+        () -> assertEquals("""
+            KBOS (A) — BOSTON AREA A
+              Type: T (Class B) | Class: B | ICAO region: K6 | Level: all altitudes | Time code: C
+              Center: KBOS @ 42.362944, -71.006389
+              Altitude: GND to 7000 ft MSL
+              Segments (1):
+                0010 CE circle  center 42.357444, -70.989556  radius 8 NM
+
+            KBOS (B) — BOSTON AREA B
+              Type: T (Class B) | Class: B | ICAO region: K6 | Level: all altitudes
+              Center: KBOS @ 42.362944, -71.006389
+              Altitude: 2000 ft MSL to 7000 ft MSL
+              Segments (1):
+                0020 CE circle  center 42.357444, -70.989556  radius 10.5 NM
+            """, result.out().replace("\r\n", "\n")),
+        () -> assertEquals(result.out(), fromFile.out(), "a file is indexed in a first pass instead")
+    );
+  }
+
+  @Test
+  void showsAControlledAirspaceWhoseCenterIsMissing() {
+    Result result = run(text(CLASS_B), "-f", "-", "-s", "19", "-c", "ControlledAirspace", "-n", "1");
+
+    assertTrue(result.out().contains("\n  Center: KBOS\n"), result.out());
+  }
+
+  private static final List<String> RESTRICTED = List.of(
+      columns(1, "SUSAURK2R2508", 20, "A", 21, "0010", 25, "1", 26, "B", 27, "C", 31, "G ",
+          33, "N35000000W117000000", 82, "GND  M18000M", 94, "R-2508 COMPLEX", 124, "00003", 129, "2101"),
+      columns(1, "SUSAURK2R2508", 20, "A", 21, "0020", 25, "1", 26, "B", 31, "R ", 33, "N35060000W117000000",
+          52, "N35030000W117000000", 71, "0030", 75, "0900", 124, "00004", 129, "2101"),
+      columns(1, "SUSAURK2R2508", 20, "A", 21, "0030", 25, "1", 26, "B", 31, "GE", 33, "N35000000W116500000",
+          82, "GND  MUNLTD ", 124, "00005", 129, "2101"),
+      columns(1, "SUSAURK2M4807", 20, "A", 21, "0010", 25, "1", 26, "B", 31, "CE", 52, "N36000000W116000000",
+          71, "0050", 82, "FL180 FL600 ", 94, "MOA 4807", 124, "00006", 129, "2101")
+  );
+
+  @Test
+  void showsRestrictiveAirspacesWithTheirBoundary() {
+    Result result = run(text(RESTRICTED), "-f", "-", "-s", "19", "-c", "RestrictiveAirspace", "-i", "2508");
+
+    assertAll(
+        () -> assertEquals(0, result.status()),
+        () -> assertEquals("""
+            2508 (A) — R-2508 COMPLEX
+              Type: R (restricted area) | ICAO region: K2 | Level: all altitudes | Time code: C
+              Altitude: GND to 18000 ft MSL
+              Segments (3):
+                0010 G  great circle  35.000000, -117.000000 → 35.100000, -117.000000
+                0020 R  clockwise arc  35.100000, -117.000000 → 35.000000, -116.833333  center 35.050000, -117.000000  radius 3 NM  bearing 90°
+                0030 GE great circle  35.000000, -116.833333 → 35.000000, -117.000000  alt GND to UNLTD
+            """, result.out().replace("\r\n", "\n"))
+    );
+  }
+
+  @Test
+  void matchesRestrictiveAirspacesWithTheirType() {
+    for (String identifier : List.of("R2508", "r-2508", "2508")) {
+      Result result = run(text(RESTRICTED), "-f", "-", "-s", "19", "-c", "RestrictiveAirspace", "-i", identifier);
+      assertTrue(result.out().startsWith("2508 (A) — R-2508 COMPLEX\n"), identifier + ": " + result.out());
+    }
+    Result moa = run(text(RESTRICTED), "-f", "-", "-s", "19", "-c", "RestrictiveAirspace", "-i", "M4807");
+    assertTrue(moa.out().contains("Type: M (MOA)")
+        && moa.out().contains("Altitude: FL180 to FL600"), moa.out());
+  }
+
+  @Test
+  void showsFirUirBoundariesWithEachDescriptionClosed() {
+    List<String> lines = List.of(
+        columns(1, "SUSAUFKZBWKZBWB", 16, "0010", 20, "1", 21, "KZNY", 29, "11", 31, "Y", 33, "G ",
+            35, "N42000000W070000000", 81, "FL180GND  UNLTD", 99, "BOSTON", 124, "00006", 129, "2101"),
+        columns(1, "SUSAUFKZBWKZBWB", 16, "0020", 20, "1", 21, "CZQM", 33, "H ", 35, "N44000000W068000000",
+            124, "00007", 129, "2101"),
+        columns(1, "SUSAUFKZBWKZBWB", 16, "0030", 20, "1", 33, "GE", 35, "N43000000W071000000", 124, "00008",
+            129, "2101"),
+        columns(1, "SUSAUFKZBWKZBWB", 16, "0040", 20, "1", 33, "G ", 35, "N41000000W069000000", 124, "00009",
+            129, "2101"),
+        columns(1, "SUSAUFKZBWKZBWB", 16, "0050", 20, "1", 33, "GE", 35, "N41100000W069100000", 124, "00010",
+            129, "2101")
+    );
+
+    Result result = run(text(lines), "-f", "-", "-s", "19", "-c", "FirUir", "-i", "KZBW");
+
+    assertEquals("""
+        KZBW — BOSTON
+          Type: B (FIR/UIR) | Address: KZBW | Entry report: yes | Reporting units: speed 1, altitude 1
+          FIR upper limit: FL180 | UIR: GND to UNLTD
+          Segments (5):
+            0010 G  great circle  42.000000, -70.000000 → 44.000000, -68.000000  adjacent FIR KZNY
+            0020 H  rhumb line  44.000000, -68.000000 → 43.000000, -71.000000  adjacent FIR CZQM
+            0030 GE great circle  43.000000, -71.000000 → 42.000000, -70.000000
+            0040 G  great circle  41.000000, -69.000000 → 41.166667, -69.166667
+            0050 GE great circle  41.166667, -69.166667 → 41.000000, -69.000000
+        """, result.out().replace("\r\n", "\n"));
   }
 
   private static byte[] resource(String name) {

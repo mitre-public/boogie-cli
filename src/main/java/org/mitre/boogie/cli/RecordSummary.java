@@ -39,7 +39,10 @@ final class RecordSummary {
       "Star",
       "Approach",
       "Procedure",
-      "HoldingPattern"
+      "HoldingPattern",
+      "ControlledAirspace",
+      "RestrictiveAirspace",
+      "FirUir"
   );
 
   /**
@@ -66,19 +69,37 @@ final class RecordSummary {
   }
 
   /**
-   * Returns whether a class selects procedures or airways, whose legs refer to fixes.
+   * Returns whether a class selects records that refer to others by reference ID: procedures and airways, whose legs
+   * refer to fixes, and controlled airspaces, which refer to their centers.
    */
-  static boolean hasLegs(String requested) {
+  static boolean needsReferences(String requested) {
     return elementNames(requested).stream()
         .map(name -> name.toLowerCase(Locale.ROOT))
-        .anyMatch(name -> Set.of("sid", "star", "approach", "airway").contains(name));
+        .anyMatch(name -> Set.of("sid", "star", "approach", "airway", "controlledairspace").contains(name));
+  }
+
+  /**
+   * Returns whether a record is matched by {@code -i} through a reference, a controlled airspace's center, so that it
+   * can be matched only once the record it refers to has been read.
+   */
+  static boolean matchesByReference(XmlElement record) {
+    return record.name().equalsIgnoreCase("controlledAirspace");
   }
 
   /**
    * Returns whether a record matches {@code -i}, or {@code true} when no identifier was given.
    */
   static boolean matches(XmlElement record, String port, String identifier) {
-    return identifier == null || identifiers(record, port).stream().anyMatch(identifier::equalsIgnoreCase);
+    return matches(record, port, identifier, XmlReferences.NONE);
+  }
+
+  /**
+   * Returns whether a record matches {@code -i}, also by the identifier of a controlled airspace's center found in
+   * {@code references}.
+   */
+  static boolean matches(XmlElement record, String port, String identifier, XmlReferences references) {
+    return identifier == null
+        || identifiers(record, port, references).stream().anyMatch(identifier::equalsIgnoreCase);
   }
 
   static String identifier(XmlElement element) {
@@ -95,11 +116,32 @@ final class RecordSummary {
    * airport or heliport, that port's identifier and PORT/IDENTIFIER.
    */
   static List<String> identifiers(XmlElement record, String port) {
+    return identifiers(record, port, XmlReferences.NONE);
+  }
+
+  /**
+   * The values -i compares against, like {@link #identifiers(XmlElement, String)}, and for airspaces: a controlled
+   * airspace's center, a restrictive airspace's designation, also with its type when it starts with a digit (e.g.
+   * {@code R2508} and {@code R-2508}), and a FIR or UIR's identifier.
+   */
+  static List<String> identifiers(XmlElement record, String port, XmlReferences references) {
     List<String> values = new ArrayList<>();
     String own = identifier(record);
     if (!own.isEmpty()) {
       values.add(own);
     }
+    record.value("controlledAirspaceCenterRef")
+        .map(reference -> references.identifiers().getOrDefault(reference, reference))
+        .ifPresent(values::add);
+    record.value("firUirIdentifier").ifPresent(values::add);
+    record.value("restrictiveAirspaceDesignation").ifPresent(designation -> {
+      values.add(designation);
+      String type = Layout.restrictiveCode(record.value("restrictiveAirspaceType").orElse(""));
+      if (Character.isDigit(designation.charAt(0)) && !type.isEmpty()) {
+        values.add(type + designation);
+        values.add(type + "-" + designation);
+      }
+    });
     record.value("ataIataDesignator").ifPresent(values::add);
     if (!port.isEmpty()) {
       values.add(port);
@@ -130,6 +172,8 @@ final class RecordSummary {
       case "vhfnavaid" -> vhf(result, record);
       case "airway" -> airway(result, record, locations);
       case "sid", "star", "approach" -> procedure(result, record, port, locations, references.taas());
+      case "controlledairspace", "restrictiveairspace" -> airspace(result, record, references);
+      case "firuir" -> firUir(result, record);
       default -> generic(result, record, port);
     }
     return result.toString();
@@ -534,6 +578,136 @@ final class RecordSummary {
     } catch (DateTimeParseException e) {
       return duration;
     }
+  }
+
+  /**
+   * Shows a controlled or restrictive airspace with its boundary, like the fixed-width text view.
+   */
+  private static void airspace(StringBuilder result, XmlElement airspace, XmlReferences references) {
+    boolean controlled = airspace.name().equals("controlledAirspace");
+    List<XmlElement> segments = airspace.children("airspaceSegment");
+    String reference = text(airspace, "controlledAirspaceCenterRef");
+    String center = references.identifiers().getOrDefault(reference, reference);
+    String multiple = text(airspace, "multipleCode");
+    header(
+        result,
+        (controlled ? center : text(airspace, "restrictiveAirspaceDesignation"))
+            + (multiple.isEmpty() ? "" : " (" + multiple + ")"),
+        text(airspace, "airspaceName")
+    );
+    line(result, joined(
+        " | ",
+        "Type: " + missing(controlled ? Layout.controlledType(text(airspace, "controlledAirspaceType"))
+            : Layout.restrictiveType(text(airspace, "restrictiveAirspaceType"))),
+        labelled("Class", text(airspace, "airspaceClassification")),
+        labelled("ICAO region", text(airspace, "icaoCode")),
+        labelled("Level", Layout.level(segments.stream()
+            .map(segment -> text(segment, "level"))
+            .filter(level -> !level.isEmpty())
+            .findFirst()
+            .orElse(""))),
+        labelled("RNP", text(airspace, "rnp")),
+        labelled("Controlling agency", text(airspace, "controllingAgency"))
+    ));
+    if (!center.isEmpty()) {
+      String location = references.locations().getOrDefault(reference, "");
+      line(result, "Center: " + center + (location.isEmpty() ? "" : " @ " + location));
+    }
+    line(result, labelled("Altitude", Layout.range(
+        limit(airspace, "airspaceAltLimits/lowerLimit", text(airspace, "unitIndicatorLower")),
+        limit(airspace, "airspaceAltLimits/upperLimit", text(airspace, "unitIndicatorUpper")))));
+    Layout.segments(result, segments.stream().map(segment -> segment(segment, "")).toList());
+  }
+
+  /**
+   * Shows a FIR, UIR or both with its boundary, like the fixed-width text view.
+   */
+  private static void firUir(StringBuilder result, XmlElement firUir) {
+    header(result, text(firUir, "firUirIdentifier"), text(firUir, "firUirName"));
+    String speed = text(firUir, "firUirAtcReportingUnitsSpeed");
+    String altitude = text(firUir, "firUirAtcReportingUnitsAltitude");
+    line(result, joined(
+        " | ",
+        "Type: " + missing(Layout.firUirType(text(firUir, "firUirIndicator"))),
+        labelled("Address", text(firUir, "firUirAddress")),
+        labelled("Entry report", Layout.yesNo(text(firUir, "isEntryReport"))),
+        labelled("Reporting units", joined(", ", tag("speed", speed, ""), tag("altitude", altitude, "")))
+    ));
+    line(result, joined(
+        " | ",
+        labelled("FIR upper limit", limit(firUir, "firAltitudeLimits/upperLimit", "")),
+        labelled("UIR", Layout.range(limit(firUir, "uirAltitudeLimits/lowerLimit", ""),
+            limit(firUir, "uirAltitudeLimits/upperLimit", "")))
+    ));
+    Layout.segments(result, firUir.children("firUirSegment").stream()
+        .map(segment -> segment(segment, joined(
+            "  ",
+            tag("adjacent FIR", text(segment, "adjacentFirIdentifier"), ""),
+            tag("adjacent UIR", text(segment, "adjacentUirIdentifier"), ""))))
+        .toList());
+  }
+
+  private static Layout.Segment segment(XmlElement segment, String note) {
+    String via = switch (text(segment, "boundaryVia")) {
+      case "Circle" -> "C";
+      case "GreatCircle" -> "G";
+      case "RhumbLine" -> "H";
+      case "CounterClockwiseArc" -> "L";
+      case "ClockwiseArc" -> "R";
+      default -> text(segment, "boundaryVia");
+    };
+    return new Layout.Segment(
+        sequence(text(segment, "sequenceNumber"), 4),
+        via + (text(segment, "isEndOfDescription").equals("true") ? "E" : ""),
+        segment.child("location").flatMap(RecordSummary::location).orElse(""),
+        segment.child("arcOriginLocation")
+            .map(origin -> new XmlElement("location", origin.attributes(), origin.children(), origin.text()))
+            .flatMap(RecordSummary::location)
+            .orElse(""),
+        number(text(segment, "arcDistance")),
+        number(text(segment, "arcBearing")),
+        note
+    );
+  }
+
+  /**
+   * Formats an upper or lower limit as the fixed-width text codes it, e.g. {@code GND}, {@code FL180} or
+   * {@code 7000 ft MSL}.
+   *
+   * @param indicator the XML {@code UnitIndicator}, {@code Msl} or {@code Agl}, or empty
+   */
+  private static String limit(XmlElement record, String path, String indicator) {
+    Optional<XmlElement> limit = Optional.of(record);
+    for (String part : path.split("/")) {
+      limit = limit.flatMap(element -> element.child(part));
+    }
+    if (limit.isEmpty()) {
+      return "";
+    }
+    XmlElement value = limit.get();
+    if (text(value, "isGround").equals("true")) {
+      return "GND";
+    }
+    if (text(value, "isUnlimited").equals("true")) {
+      return "UNLTD";
+    }
+    if (text(value, "isMsl").equals("true")) {
+      return "MSL";
+    }
+    if (text(value, "isNotam").equals("true")) {
+      return "NOTAM";
+    }
+    String altitude = text(value, "altitude");
+    if (text(value, "isFlightLevel").equals("true")) {
+      try {
+        int level = Integer.parseInt(altitude);
+        // Flight levels are hundreds of feet; accept an altitude in feet as well.
+        return String.format(Locale.ROOT, "FL%03d", level >= 1000 ? level / 100 : level);
+      } catch (NumberFormatException e) {
+        return "FL" + altitude;
+      }
+    }
+    return Layout.limit(altitude, indicator.toUpperCase(Locale.ROOT));
   }
 
   private static void generic(StringBuilder result, XmlElement record, String port) {

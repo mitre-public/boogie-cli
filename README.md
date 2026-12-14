@@ -144,8 +144,9 @@ boogie -f lido.dat.gz -c FirUir -n 3 | less
 ## Classes
 
 Both formats have tailored views for `Airport`, `Runway`, `Waypoint`, `Heliport`, `Ndb`,
-`VhfNavaid`, `Airway`, `Sid`, `Star`, `Approach`, `Procedure` (all three), and
-`HoldingPattern` (text only). The views print the same record the same way in either format, so
+`VhfNavaid`, `Airway`, `Sid`, `Star`, `Approach`, `Procedure` (all three),
+`HoldingPattern` (text only), and the airspaces `ControlledAirspace`, `RestrictiveAirspace` and `FirUir`
+(see [Airspaces](#airspaces)). The views print the same record the same way in either format, so
 XML and text from the same cycle can be compared line by line. Remaining differences come from
 the data: XML splits an approach's final and missed segments, puts the glide slope intercept on
 the final approach rather than in a `J` altitude descriptor, and keeps a collocated VOR and DME
@@ -157,14 +158,56 @@ a generic summary of its direct fields.
 
 In text, every other record type in the chosen version is available by its Boogie spec name,
 e.g. `LocalizerGlideSlope` (or `Localizer`/`Ils`), `GnssLandingSystem` (`Gls`), `Helipad`,
-`FirUir`, `ControlledAirspace`, `RestrictiveAirspace`, `AirportPrimaryExtension` and `Header01`
-(`Header`). These print every populated field; values the version's field spec cannot decode
+`AirportPrimaryExtension` and `Header01` (`Header`). These print every populated field; values the version's field spec cannot decode
 are shown raw and marked `(unparsed)`.
 
 `-i` matches a record's own identifier, its airport when it has one (in XML, the enclosing
 `airport` or `heliport`), or `AIRPORT/IDENTIFIER`. Airports also match their IATA code. For
 example, `-c Waypoint -i KBOS` lists KBOS terminal waypoints, and `-c Approach -i I04R` lists
 I04R at every airport.
+
+### Airspaces
+
+`ControlledAirspace`, `RestrictiveAirspace` and `FirUir` show each airspace once, with its boundary one segment per
+line. In ARINC 424 text an airspace is a run of records, one per segment. They are grouped while they are contiguous,
+by the same fields Boogie's airspace assemblers use: center, type, classification and multiple code for controlled
+airspaces; designation, type and multiple code for restrictive airspaces; and identifier, address and indicator for
+FIRs and UIRs. In XML an airspace is one element with its segments.
+
+```text
+$ boogie -f cifp-2101.dat -s 19 -c ControlledAirspace -i KBOS -n 3
+...
+KBOS (C) — BOSTON AREA C
+  Type: T (Class B) | Class: B | ICAO region: K6
+  Center: KBOS @ 42.362944, -71.006389
+  Altitude: 3000 ft MSL to 7000 ft MSL
+  Segments (4):
+    0030 G  great circle  42.142750, -71.332722 → 42.196556, -71.247139
+    0040 R  clockwise arc  42.196556, -71.247139 → 42.606722, -70.960000  center 42.357444, -70.989556  radius 15 NM  bearing 230°
+    0050 G  great circle  42.606722, -70.960000 → 42.689750, -70.950111
+    0060 RE clockwise arc  42.689750, -70.950111 → 42.142750, -71.332722  center 42.357444, -70.989556  radius 20 NM  bearing 5°
+```
+
+- The heading is the center (controlled), designation (restrictive) or identifier (FIR/UIR), with the multiple code
+  that tells apart several airspaces of one center or designation, e.g. `KBOS (C)`, and the airspace's name.
+- `Type` shows the type as coded, followed by the name pilots and controllers use, since the codes rarely match
+  it: ARINC 424 text codes (5.213, 5.128, 5.117) such as `T (Class B)`, `Z (Class D/CTR)`, `R (TRSA/radar area)`,
+  `M (TMA)` or, for restrictive airspace, `M (MOA)`, and XML enumeration values such as `TerminalControl (TMA)` or
+  `MilitaryOps (MOA)`. A value without a common name is shown alone.
+- Each segment shows its sequence number, its boundary via code (ARINC 424 5.118) and the shape it names, and its
+  ends: it runs from its own point to the next segment's, and a segment coded `E`, or the last, back to the first point
+  of its description. An airspace with a hole or several parts has several descriptions. Arcs and circles add their
+  center (arc origin), radius and the bearing from the center to the arc's start.
+- Altitude limits are shown in feet with `MSL` or `AGL`, or as coded, e.g. `GND`, `FL180` or `UNLTD`. Text records
+  often give names and limits on the first record only; a later record whose own limits differ shows them on its
+  segment as `alt`. FIR/UIR segments show the adjacent FIR or UIR.
+- A controlled airspace's center is looked up like a leg's fix, from the airport, heliport or other record its center
+  names (text columns 10–16, or XML `controlledAirspaceCenterRef`). A center that is a FIR or UIR is marked
+  `(FIR/UIR)` and has no single location, and a center given without a section is matched by identifier and region
+  only.
+- `-i` matches a controlled airspace's center, e.g. `-i KBOS` for every KBOS area, also in XML, where the center is a
+  reference; a restrictive airspace's designation, also with its type when it begins with a digit (`2508`, `R2508`
+  or `R-2508`); and a FIR or UIR's identifier.
 
 ## DAFIF
 
@@ -234,18 +277,18 @@ in sorted ARINC 424 files. An airport view waits until the end of the input, bec
 runway and procedure records follow it. Selected-class lines that are not 132 characters
 long are skipped and counted on standard error.
 
-Airway and procedure views need fixes and navaids that can appear anywhere in the input: an airport's
+Airway, procedure and controlled airspace views need fixes and navaids that can appear anywhere in the input: an airport's
 runways and localizers follow its procedures, and files sorted by customer area list Canadian procedures
 before the US enroute waypoints they use. A file given with `-f` is therefore read twice, first indexing
 only fixes and navaids, so each airway or procedure is shown as soon as it ends. Standard input can be
-read only once, so there an airway or procedure is held until all its fixes have been read, along with
+read only once, so there an airway, procedure or controlled airspace is held until all its fixes have been read, along with
 any matches after it to keep file order; anything still unresolved is shown at the end of the input.
 
 XML is read with the JDK's StAX parser rather than `boogie-xml`, without XSD validation,
 buffering one selected record subtree at a time, so incomplete or invalid records are still shown.
-The only references resolved are fix and navaid coordinates. Fixes are often defined after the legs
-that use them, so procedure and airway views of a file read it twice, first indexing coordinates; from
-standard input, they are shown at the end of the document. The views follow Boogie's v23_4 XML model. EXI input is not supported,
+The only references resolved are fix and navaid coordinates and controlled airspace centers. Fixes are often defined
+after the records that use them, so procedure, airway and controlled airspace views of a file read it twice, first
+indexing coordinates; from standard input, they are shown at the end of the document. The views follow Boogie's v23_4 XML model. EXI input is not supported,
 and ZIP archives are read only as DAFIF releases.
 
 Record output goes to standard output; diagnostics go to standard error. Exit codes are `0`

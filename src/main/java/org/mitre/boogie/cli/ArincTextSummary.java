@@ -63,6 +63,8 @@ final class ArincTextSummary {
       case "HoldingPattern" -> holding(result, record);
       case "AirwayLeg" -> airway(result, display.members(), locations(display), navaidLocations(display));
       case "ProcedureLeg" -> procedure(result, display.members(), locations(display), navaidLocations(display));
+      case "ControlledAirspaceLeg", "RestrictiveAirspaceLeg" -> airspace(result, display);
+      case "FirUirLeg" -> firUir(result, display.members());
       default -> generic(result, display);
     }
 
@@ -422,6 +424,118 @@ final class ArincTextSummary {
       return "dist " + value;
     }
     return (time ? "time " : "dist ") + number(Integer.parseInt(digits) / 10.0) + (time ? " min" : " NM");
+  }
+
+  /**
+   * Shows a controlled or restrictive airspace with its boundary. Names and altitude limits can be given on the first
+   * record only, so the first present value is shown; a later record whose limits differ shows its own.
+   */
+  private static void airspace(StringBuilder result, TextRecord display) {
+    List<ArincRecord> records = display.members();
+    ArincRecord first = records.get(0);
+    boolean controlled = display.selection().label().equals("ControlledAirspaceLeg");
+    String multiple = text(first, "multipleCode");
+    header(
+        result,
+        text(first, controlled ? "airspaceCenter" : "restrictiveAirspaceDesignation")
+            + (multiple.isEmpty() ? "" : " (" + multiple + ")"),
+        firstText(records, controlled ? "controlledAirspaceName" : "restrictiveAirspaceName")
+    );
+    line(result, joined(
+        " | ",
+        "Type: " + missing(controlled ? Layout.controlledType(raw(first, "airspaceType"))
+            : Layout.restrictiveType(raw(first, "restrictiveType"))),
+        labelled("Class", text(first, "airspaceClassification")),
+        labelled("ICAO region", text(first, "icaoRegion")),
+        labelled("Level", Layout.level(raw(first, "level"))),
+        labelled("RNP", text(first, "rnp")),
+        labelled("Time code", text(first, "timeCode")),
+        labelled("NOTAM", text(first, "notam"))
+    ));
+    if (controlled && !text(first, "airspaceCenter").isEmpty()) {
+      // A center can be a FIR or UIR (section UF), which has no single location.
+      boolean region = (raw(first, "sectionCode2") + raw(first, "subSectionCode2")).equals("UF");
+      line(result, "Center: " + text(first, "airspaceCenter") + (region ? " (FIR/UIR)" : "")
+          + (display.center().isEmpty() ? "" : " @ " + display.center()));
+    }
+
+    String altitude = records.stream().map(ArincTextSummary::range).filter(range -> !range.isEmpty()).findFirst()
+        .orElse("");
+    line(result, labelled("Altitude", altitude));
+    Layout.segments(result, records.stream()
+        .map(record -> segment(record, "latitude", "longitude",
+            range(record).isEmpty() || range(record).equals(altitude) ? "" : "alt " + range(record)))
+        .toList());
+  }
+
+  /**
+   * Shows a FIR, UIR or both with its boundary, and on each segment the FIR or UIR on its other side.
+   */
+  private static void firUir(StringBuilder result, List<ArincRecord> records) {
+    ArincRecord first = records.get(0);
+    header(result, text(first, "firUirIdentifier"), firstText(records, "firUirName"));
+    String speed = raw(first, "reportingUnitsSpeed");
+    String altitude = raw(first, "reportingUnitsAltitude");
+    line(result, joined(
+        " | ",
+        "Type: " + missing(Layout.firUirType(raw(first, "firUirIndicator"))),
+        labelled("Address", text(first, "firUirAddress")),
+        labelled("Entry report", Layout.yesNo(text(first, "firUirEntryReport"))),
+        labelled("Reporting units", joined(", ", tag("speed", speed, ""), tag("altitude", altitude, ""))),
+        labelled("Cruise table", text(first, "cruiseTableIndicator"))
+    ));
+    line(result, joined(
+        " | ",
+        labelled("FIR upper limit", firstRaw(records, "firUpperLimit")),
+        labelled("UIR", Layout.range(firstRaw(records, "uirLowerLimit"), firstRaw(records, "uirUpperLimit")))
+    ));
+    Layout.segments(result, records.stream()
+        .map(record -> segment(record, "firUirLatitude", "firUirLongitude", joined(
+            "  ",
+            tag("adjacent FIR", text(record, "adjacentFirIdentifier"), ""),
+            tag("adjacent UIR", text(record, "adjacentUirIdentifier"), ""))))
+        .toList());
+  }
+
+  private static Layout.Segment segment(ArincRecord record, String latitude, String longitude, String note) {
+    return new Layout.Segment(
+        sequence(raw(record, "sequenceNumber"), 4),
+        raw(record, "boundaryVia"),
+        present(coordinates(record, latitude, longitude)),
+        present(coordinates(record, "arcOriginLatitude", "arcOriginLongitude")),
+        text(record, "arcDistance"),
+        text(record, "arcBearing"),
+        note
+    );
+  }
+
+  /**
+   * A record's altitude limits, e.g. {@code GND to 7000 ft MSL}, or an empty string if it gives none.
+   */
+  private static String range(ArincRecord record) {
+    return Layout.range(
+        Layout.limit(raw(record, "lowerLimit"), indicator(raw(record, "lowerIndicator"))),
+        Layout.limit(raw(record, "upperLimit"), indicator(raw(record, "upperIndicator"))));
+  }
+
+  private static String indicator(String code) {
+    return switch (code) {
+      case "M" -> "MSL";
+      case "A" -> "AGL";
+      default -> code;
+    };
+  }
+
+  private static String firstText(List<ArincRecord> records, String field) {
+    return records.stream().map(record -> text(record, field)).filter(value -> !value.isEmpty()).findFirst().orElse("");
+  }
+
+  private static String firstRaw(List<ArincRecord> records, String field) {
+    return records.stream().map(record -> raw(record, field)).filter(value -> !value.isEmpty()).findFirst().orElse("");
+  }
+
+  private static String present(String coordinates) {
+    return coordinates.equals("-") ? "" : coordinates;
   }
 
   private static void generic(StringBuilder result, TextRecord display) {

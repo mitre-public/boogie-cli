@@ -91,6 +91,30 @@ final class ArincFixIndex {
   }
 
   /**
+   * Returns the coordinates of a controlled airspace's center (5.214), named with its ICAO region and the section and
+   * subsection in columns 15 and 16, e.g. {@code KBOS K6 PA} for an airport, or an empty string if it has none or it has
+   * not been found.
+   *
+   * @param complete whether every record has been indexed, which allows the identifier-and-region fallback
+   */
+  String locateCenter(ArincRecord airspace, boolean complete) {
+    String identifier = raw(airspace, "airspaceCenter");
+    String region = raw(airspace, "icaoRegion");
+    String section = raw(airspace, "sectionCode2");
+    if (identifier.isEmpty()) {
+      return "";
+    }
+    // An airport or heliport is its own port: its key repeats its identifier.
+    String port = section.equals("P") || section.equals("H") ? identifier : "";
+    String location = section.isEmpty() ? null
+        : locations.get(key(section + raw(airspace, "subSectionCode2"), port, identifier, region));
+    if (location == null && (section.isEmpty() || complete)) {
+      location = byIdentifier.getOrDefault(identifier + "|" + region, AMBIGUOUS);
+    }
+    return location == null ? "" : location;
+  }
+
+  /**
    * Looks a reference up by its full key, falling back to identifier and region only where that cannot pick the wrong
    * record: never for an airport's or heliport's own records (runways, terminal waypoints, localizers), which share
    * identifiers such as RW12 across airports; for other records only once all are indexed, so a later exact match is

@@ -141,30 +141,36 @@ public final class BoogieCli {
     long[] matches = {0};
     int malformed = 0;
 
-    if (xml && RecordSummary.hasLegs(options.record) && reopen != null) {
-      // Legs refer to fixes defined anywhere in the document, often after them, so fixes are indexed in a first pass.
+    if (xml && RecordSummary.needsReferences(options.record) && reopen != null) {
+      // Legs refer to fixes defined anywhere in the document, often after them, and controlled airspaces to their
+      // centers, so these are indexed in a first pass.
       XmlReferences references = XmlReferences.create();
       try (InputStream first = reopen.open()) {
         XmlRecordReader.read(first, Set.of(), references, (record, port) -> true);
       }
       XmlRecordReader.read(input, RecordSummary.elementNames(options.record), (record, port) -> {
-        if (!RecordSummary.matches(record, port, options.identifier)) {
+        if (!RecordSummary.matches(record, port, options.identifier, references)) {
           return true;
         }
         return print(RecordSummary.format(record, port, references), matches, options, stdout);
       });
-    } else if (xml && RecordSummary.hasLegs(options.record)) {
-      // Standard input is read once, so matching procedures and airways are held until the end of the document, by
-      // when every fix has been seen.
+    } else if (xml && RecordSummary.needsReferences(options.record)) {
+      // Standard input is read once, so matching procedures, airways and airspaces are held until the end of the
+      // document, by when every fix has been seen. A controlled airspace is matched by its center's identifier, which
+      // may also follow it, so each is held and matched at the end.
       XmlReferences references = XmlReferences.create();
       List<Map.Entry<XmlElement, String>> held = new ArrayList<>();
       XmlRecordReader.read(input, RecordSummary.elementNames(options.record), references, (record, port) -> {
-        if (held.size() < options.limit && RecordSummary.matches(record, port, options.identifier)) {
+        if (RecordSummary.matchesByReference(record)
+            || (held.size() < options.limit && RecordSummary.matches(record, port, options.identifier))) {
           held.add(Map.entry(record, port));
         }
         return true;
       });
       for (Map.Entry<XmlElement, String> record : held) {
+        if (!RecordSummary.matches(record.getKey(), record.getValue(), options.identifier, references)) {
+          continue;
+        }
         if (!print(RecordSummary.format(record.getKey(), record.getValue(), references), matches, options, stdout)) {
           break;
         }
