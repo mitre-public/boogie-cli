@@ -109,6 +109,21 @@ if has "$data/cifp-2101.dat.gz"; then
   exits
   prints "CYQG BARII2 — SID" "010 IF HUUTZ  41.705178, -83.589931"
 
+  run -f "$data/cifp-2101.dat.gz" -s 19 -c ControlledAirspace -i KBOS
+  exits; quiet
+  prints "KBOS (C) — BOSTON AREA C" "Center: KBOS @ 42.362944, -71.006389" \
+    "0060 RE clockwise arc  42.689750, -70.950111 → 42.142750, -71.332722  center 42.357444, -70.989556  radius 20 NM"
+  cp "$work/out" "$work/expected"
+
+  # Airspaces sort after the airports that are their centers; from standard input each is held until its center is read.
+  run_stdin "$data/cifp-2101.dat.gz" -s 19 -c ControlledAirspace -i KBOS
+  exits
+  if cmp -s "$work/out" "$work/expected"; then pass; else fail "standard input output differs from file output"; fi
+
+  run -f "$data/cifp-2101.dat.gz" -s 19 -c RestrictiveAirspace -i R2508
+  exits; quiet
+  prints "2508 (A) — R-2508" "Segments (18):" "0180 GE great circle  37.200000, -118.584167 → 37.200000, -117.334167"
+
   run -f "$data/cifp-2101.dat.gz" -s 19 -c Bogus
   exits 2
 fi
@@ -127,6 +142,19 @@ if has "$data/gibberish-sample.xml"; then
   run_stdin "$data/gibberish-sample.xml" -c Approach -n 5
   exits
   if cmp -s "$work/out" "$work/expected"; then pass; else fail "standard input output differs from file output"; fi
+
+  run -f "$data/gibberish-sample.xml" -c ControlledAirspace -n 5
+  exits
+  matches '^  Center: .* @ -?[0-9]+\.[0-9]{6}, -?[0-9]+\.[0-9]{6}$'
+  cp "$work/out" "$work/expected"
+
+  run_stdin "$data/gibberish-sample.xml" -c ControlledAirspace -n 5
+  exits
+  if cmp -s "$work/out" "$work/expected"; then pass; else fail "standard input output differs from file output"; fi
+
+  run -f "$data/gibberish-sample.xml" -c FirUir -n 1
+  exits
+  prints "Segments ("
 fi
 
 section "Lido ARINC 424-22 world file"
@@ -165,6 +193,10 @@ if has "$private/LidoMIT-2312-US.gz"; then
   run -f "$private/LidoMIT-2312-US.gz" -c Airport -i KBOS
   exits
   prints "KBOS — "
+
+  run -f "$private/LidoMIT-2312-US.gz" -c FirUir -i KZBW
+  exits; quiet
+  prints "KZBW — BOSTON ARTCC" "Type: F (FIR)"
 fi
 
 section "DAFIF 8.1 cycle 2601, zip"

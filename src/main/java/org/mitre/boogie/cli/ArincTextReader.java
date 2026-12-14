@@ -30,7 +30,8 @@ import org.mitre.tdp.boogie.arinc.RecordSpec;
 /**
  * Streams fixed-width ARINC 424 lines, parsing only the selected record class with the chosen version's record specs.
  * <p>
- * Airway and procedure legs are grouped while they are contiguous, which is how ARINC 424 files are sorted.
+ * Airway and procedure legs and airspace boundary records are grouped while they are contiguous, which is how ARINC 424
+ * files are sorted.
  */
 final class ArincTextReader {
 
@@ -41,7 +42,8 @@ final class ArincTextReader {
     SINGLE,
     AIRPORT,
     AIRWAY,
-    PROCEDURE
+    PROCEDURE,
+    AIRSPACE
   }
 
   /**
@@ -51,15 +53,17 @@ final class ArincTextReader {
   }
 
   /**
-   * Records grouped for display: a single record, an airport with its runways and procedure names by subsection, or the legs
-   * of one airway or procedure in file order. {@code locations} and {@code navaidLocations} hold the coordinates of each
-   * leg's fix and recommended navaid, or an empty string where unknown, and are empty for other records.
+   * Records grouped for display: a single record, an airport with its runways and procedure names by subsection, the legs
+   * of one airway or procedure, or the boundary records of one airspace, in file order. {@code locations} and
+   * {@code navaidLocations} hold the coordinates of each leg's fix and recommended navaid, or an empty string where unknown,
+   * and are empty for other records. {@code center} holds the coordinates of a controlled airspace's center, or an empty
+   * string.
    */
   record TextRecord(Selection selection, ArincRecord head, List<ArincRecord> members, Map<Character, Set<String>> procedures,
-      List<String> locations, List<String> navaidLocations) {
+      List<String> locations, List<String> navaidLocations, String center) {
 
     TextRecord(Selection selection, ArincRecord head, List<ArincRecord> members, Map<Character, Set<String>> procedures) {
-      this(selection, head, members, procedures, List.of(), List.of());
+      this(selection, head, members, procedures, List.of(), List.of(), "");
     }
   }
 
@@ -88,7 +92,10 @@ final class ArincTextReader {
       "Star",
       "Approach",
       "Procedure",
-      "HoldingPattern"
+      "HoldingPattern",
+      "ControlledAirspace",
+      "RestrictiveAirspace",
+      "FirUir"
   );
 
   private static final Map<String, String> ALIASES = Map.ofEntries(
@@ -137,6 +144,7 @@ final class ArincTextReader {
       case "Airport" -> Kind.AIRPORT;
       case "AirwayLeg" -> Kind.AIRWAY;
       case "ProcedureLeg" -> Kind.PROCEDURE;
+      case "ControlledAirspaceLeg", "RestrictiveAirspaceLeg", "FirUirLeg" -> Kind.AIRSPACE;
       default -> Kind.SINGLE;
     };
     String subsections = switch (key) {
@@ -195,6 +203,9 @@ final class ArincTextReader {
       case SINGLE -> readSingle(reader, parser, selection, identifier, consumer);
       case AIRWAY, PROCEDURE -> readGroups(reader, parser, version, selection, identifier, consumer,
           fixSource == null ? null : index(fixSource, version));
+      // Only controlled airspaces name a fix, their center; other airspaces need no index, so an empty one is complete.
+      case AIRSPACE -> readGroups(reader, parser, version, selection, identifier, consumer,
+          !hasCenter(selection) ? new ArincFixIndex(version) : fixSource == null ? null : index(fixSource, version));
       case AIRPORT -> readAirports(reader, parser, version, selection, identifier, consumer);
     };
   }
@@ -239,8 +250,13 @@ final class ArincTextReader {
     return malformed;
   }
 
+  private static boolean hasCenter(Selection selection) {
+    return selection.label().equals("ControlledAirspaceLeg");
+  }
+
   /**
-   * Streams airway or procedure legs grouped by route, with the coordinates of each leg's fix and recommended navaid.
+   * Streams airway or procedure legs grouped by route, with the coordinates of each leg's fix and recommended navaid, or
+   * airspace boundary records grouped by airspace, with the coordinates of a controlled airspace's center.
    *
    * <p>With an {@code indexed} set of fixes from a first pass over the input, each group is shown as soon as it ends.
    * Otherwise fixes and navaids are indexed from the same stream, and a group is shown once every fix and navaid it names
@@ -327,6 +343,9 @@ final class ArincTextReader {
    * Returns whether every fix and recommended navaid named by the record's legs has coordinates.
    */
   private static boolean resolved(TextRecord record) {
+    if (record.selection().kind() == Kind.AIRSPACE) {
+      return raw(record.head(), "airspaceCenter").isEmpty() || !record.center().isEmpty();
+    }
     for (int i = 0; i < record.members().size(); i++) {
       ArincRecord leg = record.members().get(i);
       if ((!raw(leg, "fixIdentifier").isEmpty() && record.locations().get(i).isEmpty())
@@ -342,9 +361,13 @@ final class ArincTextReader {
    */
   private static TextRecord withLocations(Selection selection, List<ArincRecord> group, ArincFixIndex fixes,
       boolean complete) {
+    if (selection.kind() == Kind.AIRSPACE) {
+      return new TextRecord(selection, group.get(0), List.copyOf(group), Map.of(), List.of(), List.of(),
+          hasCenter(selection) ? fixes.locateCenter(group.get(0), complete) : "");
+    }
     return new TextRecord(selection, group.get(0), List.copyOf(group), Map.of(),
         group.stream().map(leg -> fixes.locate(leg, complete)).toList(),
-        group.stream().map(leg -> fixes.locateNavaid(leg, complete)).toList());
+        group.stream().map(leg -> fixes.locateNavaid(leg, complete)).toList(), "");
   }
 
   /**
@@ -433,7 +456,7 @@ final class ArincTextReader {
       case AIRPORT -> List.of("airportIdentifier", "iataDesignator");
       case AIRWAY -> List.of("routeIdentifier");
       case PROCEDURE -> List.of("sidStarIdentifier", "airportIdentifier");
-      case SINGLE -> selection.spec().recordFields().stream()
+      case SINGLE, AIRSPACE -> selection.spec().recordFields().stream()
           .map(RecordField::fieldName)
           .filter(ArincTextReader::isIdentifierField)
           .toList();
@@ -450,6 +473,14 @@ final class ArincTextReader {
           .filter(value -> !value.equals(airport))
           .forEach(value -> values.add(airport + "/" + value));
     }
+
+    // Restrictive airspaces are often named with their type, e.g. R2508 or R-2508 for restricted area 2508.
+    String designation = raw(record, "restrictiveAirspaceDesignation");
+    String type = raw(record, "restrictiveType");
+    if (!designation.isEmpty() && Character.isDigit(designation.charAt(0)) && !type.isEmpty()) {
+      values.add(type + designation);
+      values.add(type + "-" + designation);
+    }
     return values;
   }
 
@@ -462,6 +493,13 @@ final class ArincTextReader {
   private static String groupKey(Selection selection, ArincRecord record) {
     if (selection.kind() == Kind.AIRWAY) {
       return raw(record, "customerAreaCode") + "|" + raw(record, "routeIdentifier");
+    }
+    if (selection.kind() == Kind.AIRSPACE) {
+      // The fields Boogie's airspace assemblers group by; names can be given on the first record only.
+      return String.join("|", raw(record, "customerAreaCode"), raw(record, "icaoRegion"),
+          raw(record, "airspaceCenter"), raw(record, "airspaceType"), raw(record, "airspaceClassification"),
+          raw(record, "restrictiveAirspaceDesignation"), raw(record, "restrictiveType"), raw(record, "multipleCode"),
+          raw(record, "firUirIdentifier"), raw(record, "firUirAddress"), raw(record, "firUirIndicator"));
     }
     return airportKey(record) + "|" + raw(record, "subSectionCode") + "|" + raw(record, "sidStarIdentifier");
   }

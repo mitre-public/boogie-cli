@@ -298,6 +298,134 @@ class ArincXmlCliTest {
     );
   }
 
+  @Test
+  void showsControlledAirspacesWithTheirCenterAndBoundary(@TempDir Path temp) throws IOException {
+    Result result = run(XML, "-f", "-", "-c", "ControlledAirspace", "-i", "kbos");
+    Path file = Files.write(temp.resolve("kbos.xml"), XML);
+    Result fromFile = run(new byte[0], "-f", file.toString(), "-c", "controlledAirspace", "-i", "KBOS");
+    Result limited = run(XML, "-f", "-", "-c", "ControlledAirspace", "-i", "KBOS", "-n", "1");
+
+    assertAll(
+        () -> assertEquals(0, result.status()),
+        () -> assertEquals(List.of("KBOS (A) — BOSTON AREA A", "KBOS (B) — BOSTON AREA B", "KBOS (C) — BOSTON AREA C",
+            "KBOS (D) — BOSTON AREA D"), headings(result), result.out()),
+        () -> assertTrue(result.out().replace("\r\n", "\n").contains("""
+            KBOS (A) — BOSTON AREA A
+              Type: ClassB (Class B) | Class: B
+              Center: KBOS @ 42.362944, -71.006389
+              Altitude: GND to 7000 ft MSL
+              Segments (1):
+                0010 CE circle  center 42.357444, -70.989556  radius 8 NM
+            """), result.out()),
+        () -> assertTrue(result.out().contains(
+            "    0060 RE clockwise arc  42.689750, -70.950111 → 42.142750, -71.332722"
+                + "  center 42.357444, -70.989556  radius 20 NM  bearing 5°"), result.out()),
+        () -> assertEquals(result.out(), fromFile.out(), "a file is indexed in a first pass instead"),
+        () -> assertEquals(List.of("KBOS (A) — BOSTON AREA A"), headings(limited), limited.out())
+    );
+  }
+
+  private static final String AIRSPACES = """
+      <AeroPublication>
+        <airspaces>
+          <restrictiveAirspace>
+            <airspaceName>R-2508 COMPLEX</airspaceName>
+            <unitIndicatorLower>Msl</unitIndicatorLower>
+            <airspaceSegment>
+              <boundaryVia>GreatCircle</boundaryVia><level>AllAlt</level><sequenceNumber>10</sequenceNumber>
+              <location>
+                <latitude><deg>35</deg><min>0</min><sec>0</sec><hSec>0</hSec><northSouth>North</northSouth></latitude>
+                <longitude><deg>117</deg><min>0</min><sec>0</sec><hSec>0</hSec><eastWest>West</eastWest></longitude>
+              </location>
+            </airspaceSegment>
+            <airspaceSegment>
+              <arcBearing>90.0</arcBearing><arcDistance>3.0</arcDistance>
+              <arcOriginLocation>
+                <latitude><deg>35</deg><min>3</min><sec>0</sec><hSec>0</hSec><northSouth>North</northSouth></latitude>
+                <longitude><deg>117</deg><min>0</min><sec>0</sec><hSec>0</hSec><eastWest>West</eastWest></longitude>
+              </arcOriginLocation>
+              <boundaryVia>ClockwiseArc</boundaryVia><sequenceNumber>20</sequenceNumber>
+              <location>
+                <latitude><deg>35</deg><min>6</min><sec>0</sec><hSec>0</hSec><northSouth>North</northSouth></latitude>
+                <longitude><deg>117</deg><min>0</min><sec>0</sec><hSec>0</hSec><eastWest>West</eastWest></longitude>
+              </location>
+            </airspaceSegment>
+            <airspaceSegment>
+              <boundaryVia>GreatCircle</boundaryVia><isEndOfDescription>true</isEndOfDescription>
+              <sequenceNumber>30</sequenceNumber>
+              <location>
+                <latitude><deg>35</deg><min>0</min><sec>0</sec><hSec>0</hSec><northSouth>North</northSouth></latitude>
+                <longitude><deg>116</deg><min>50</min><sec>0</sec><hSec>0</hSec><eastWest>West</eastWest></longitude>
+              </location>
+            </airspaceSegment>
+            <airspaceAltLimits>
+              <upperLimit><altitude>600</altitude><isFlightLevel>true</isFlightLevel></upperLimit>
+              <lowerLimit><isGround>true</isGround></lowerLimit>
+            </airspaceAltLimits>
+            <icaoCode>K2</icaoCode>
+            <restrictiveAirspaceDesignation>2508</restrictiveAirspaceDesignation>
+            <restrictiveAirspaceType>Restricted</restrictiveAirspaceType>
+            <multipleCode>A</multipleCode>
+          </restrictiveAirspace>
+          <firUir>
+            <isEntryReport>true</isEntryReport>
+            <firUirAddress>KZBW</firUirAddress>
+            <firUirIdentifier>KZBW</firUirIdentifier>
+            <firUirIndicator>Combined</firUirIndicator>
+            <firUirSegment>
+              <boundaryVia>GreatCircle</boundaryVia><sequenceNumber>10</sequenceNumber>
+              <location>
+                <latitude><deg>42</deg><min>0</min><sec>0</sec><hSec>0</hSec><northSouth>North</northSouth></latitude>
+                <longitude><deg>70</deg><min>0</min><sec>0</sec><hSec>0</hSec><eastWest>West</eastWest></longitude>
+              </location>
+              <adjacentFirIdentifier>KZNY</adjacentFirIdentifier>
+            </firUirSegment>
+            <firUirSegment>
+              <boundaryVia>GreatCircle</boundaryVia><isEndOfDescription>true</isEndOfDescription>
+              <sequenceNumber>20</sequenceNumber>
+              <location>
+                <latitude><deg>44</deg><min>0</min><sec>0</sec><hSec>0</hSec><northSouth>North</northSouth></latitude>
+                <longitude><deg>68</deg><min>0</min><sec>0</sec><hSec>0</hSec><eastWest>West</eastWest></longitude>
+              </location>
+            </firUirSegment>
+            <firUirName>BOSTON</firUirName>
+            <firAltitudeLimits><upperLimit><altitude>180</altitude><isFlightLevel>true</isFlightLevel></upperLimit></firAltitudeLimits>
+            <uirAltitudeLimits>
+              <upperLimit><isUnlimited>true</isUnlimited></upperLimit>
+              <lowerLimit><altitude>180</altitude><isFlightLevel>true</isFlightLevel></lowerLimit>
+            </uirAltitudeLimits>
+          </firUir>
+        </airspaces>
+      </AeroPublication>
+      """;
+
+  @Test
+  void showsRestrictiveAirspacesAndFirUirsWithTheirBoundary() {
+    byte[] xml = AIRSPACES.getBytes(StandardCharsets.UTF_8);
+    Result restrictive = run(xml, "-f", "-", "-c", "RestrictiveAirspace", "-i", "R-2508");
+    Result firUir = run(xml, "-f", "-", "-c", "FirUir", "-i", "kzbw");
+
+    assertAll(
+        () -> assertEquals("""
+            2508 (A) — R-2508 COMPLEX
+              Type: Restricted (restricted area) | ICAO region: K2 | Level: all altitudes
+              Altitude: GND to FL600
+              Segments (3):
+                0010 G  great circle  35.000000, -117.000000 → 35.100000, -117.000000
+                0020 R  clockwise arc  35.100000, -117.000000 → 35.000000, -116.833333  center 35.050000, -117.000000  radius 3 NM  bearing 90°
+                0030 GE great circle  35.000000, -116.833333 → 35.000000, -117.000000
+            """, restrictive.out().replace("\r\n", "\n")),
+        () -> assertEquals("""
+            KZBW — BOSTON
+              Type: Combined (FIR/UIR) | Address: KZBW | Entry report: yes
+              FIR upper limit: FL180 | UIR: FL180 to UNLTD
+              Segments (2):
+                0010 G  great circle  42.000000, -70.000000 → 44.000000, -68.000000  adjacent FIR KZNY
+                0020 GE great circle  44.000000, -68.000000 → 42.000000, -70.000000
+            """, firUir.out().replace("\r\n", "\n"))
+    );
+  }
+
   private static List<String> headings(Result result) {
     return result.out().lines().filter(line -> !line.isEmpty() && !line.startsWith(" ")).toList();
   }

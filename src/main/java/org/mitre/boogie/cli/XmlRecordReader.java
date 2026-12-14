@@ -42,9 +42,10 @@ final class XmlRecordReader {
 
   /**
    * Reads like {@link #read(InputStream, Set, BiPredicate)} and also records, outside the selected records, the
-   * coordinates of every element that has a {@code referenceId} attribute and a {@code location} child, and every
-   * {@code taa} element, by reference ID. Legs refer to their fixes by these IDs, e.g. {@code <fixRef>}, and approach
-   * transitions to their terminal arrival areas with {@code <taaRef>}.
+   * coordinates and identifier of every element that has a {@code referenceId} attribute and a {@code location} or
+   * {@code identifier} child, and every {@code taa} element, by reference ID. Legs refer to their fixes by these IDs, e.g.
+   * {@code <fixRef>}, approach transitions to their terminal arrival areas with {@code <taaRef>}, and controlled
+   * airspaces to their centers with {@code <controlledAirspaceCenterRef>}.
    *
    * @param references receives the referenced records, or {@code null} to skip indexing
    */
@@ -83,9 +84,13 @@ final class XmlRecordReader {
             if (!consumer.test(readElement(reader), port(ancestors))) {
               return;
             }
-          } else if (name.equals("identifier") && parent != null && parent.isPort() && parent.identifier == null) {
+          } else if (name.equals("identifier") && parent != null && parent.identifier == null
+              && (parent.isPort() || (references != null && parent.referenceId != null))) {
             // Leaves the reader on the identifier's end event, so the identifier is neither pushed nor popped.
             parent.identifier = reader.getElementText().strip();
+            if (references != null && parent.referenceId != null) {
+              references.identifiers().put(parent.referenceId, parent.identifier);
+            }
           } else if (references != null && name.equals("location") && parent != null && parent.referenceId != null
               && !parent.located) {
             // Leaves the reader on the location's end event, so it is neither pushed nor popped.
