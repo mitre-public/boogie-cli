@@ -286,10 +286,11 @@ Text is streamed and only primary records of the selected class are parsed, usin
 be read from the file itself, so choose it with `-s`. `V22` is the default. Records still
 parse under a newer version, but fields whose layout changed are silently lost: read the FAA
 CIFP (ARINC 424-19) as V22 and runway threshold crossing heights and some procedure altitude
-descriptors disappear, so pass `-s 19` for it. Airway and procedure legs are grouped while they are contiguous, as they are
-in sorted ARINC 424 files. An airport view waits until the end of the input, because its
-runway and procedure records follow it. Selected-class lines that are not 132 characters
-long are skipped and counted on standard error.
+descriptors disappear, so pass `-s 19` for it. Airway and procedure legs are grouped in file order. An airway can
+cross fix ICAO regions within the same segment. An `E` in the second position of its waypoint description ends the
+segment at that fix, even when the next record has the same route identifier and customer area. An airport view waits
+until the end of the input for its runway and procedure records. Selected-class lines that are not 132 characters long
+are skipped and counted on standard error.
 
 Airway, procedure and controlled airspace views need fixes and navaids that can appear anywhere in the input: an airport's
 runways and localizers follow its procedures, and files sorted by customer area list Canadian procedures

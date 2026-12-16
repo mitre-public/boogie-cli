@@ -332,6 +332,29 @@ class ArincTextCliTest {
   }
 
   @Test
+  void splitsSameNameAirwaysAtTheEndOfContinuousRoute(@TempDir Path temp) throws IOException {
+    byte[] input = text(List.of(
+        columns(1, "SUSAER", 14, "J6", 26, "0010", 30, "FIRSTK4EA", 39, "0", 40, "E   "),
+        columns(1, "SUSAER", 14, "J6", 26, "0020", 30, "CROSSK2EA", 39, "0", 40, "V C "),
+        columns(1, "SUSAER", 14, "J6", 26, "0030", 30, "END  K2EA", 39, "0", 40, " E  "),
+        columns(1, "SUSAER", 14, "J6", 26, "0040", 30, "NEXT K6EA", 39, "0"),
+        columns(1, "SUSAER", 14, "J6", 26, "0050", 30, "LAST K6D ", 39, "0", 40, "VEC "),
+        columns(1, "SUSAER", 14, "J6", 26, "0060", 30, "FINALK6EA", 39, "0")));
+    Path file = Files.write(temp.resolve("airways.dat"), input);
+
+    Result fromInput = run(input, "-f", "-", "-s", "19", "-c", "Airway", "-i", "J6");
+    Result fromFile = run(new byte[0], "-f", file.toString(), "-s", "22", "-c", "Airway", "-i", "J6");
+
+    assertAll(
+        () -> assertEquals(List.of(
+            "J6 — 3 fixes in USA", "    0010 FIRST K4", "    0020 CROSS K2", "    0030 END   K2",
+            "", "J6 — 2 fixes in USA", "    0040 NEXT  K6", "    0050 LAST  K6",
+            "", "J6 — 1 fix in USA", "    0060 FINAL K6"), fromInput.out().lines().toList()),
+        () -> assertEquals(fromInput, fromFile)
+    );
+  }
+
+  @Test
   void reportsUnknownClassesAndVersionsAsUsageErrors() {
     Result unknownClass = run(CIFP, "-f", "-", "-c", "Bogus");
     Result unknownVersion = run(CIFP, "-f", "-", "-c", "Airport", "-s", "V99");

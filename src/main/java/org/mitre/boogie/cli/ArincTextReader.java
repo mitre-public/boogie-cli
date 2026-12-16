@@ -30,8 +30,8 @@ import org.mitre.tdp.boogie.arinc.RecordSpec;
 /**
  * Streams fixed-width ARINC 424 lines, parsing only the selected record class with the chosen version's record specs.
  * <p>
- * Airway and procedure legs and airspace boundary records are grouped while they are contiguous, which is how ARINC 424
- * files are sorted.
+ * Airway and procedure legs and airspace boundary records are grouped in file order. An airway's end-of-segment
+ * waypoint closes its group even if the next leg has the same route identifier.
  */
 final class ArincTextReader {
 
@@ -298,24 +298,37 @@ final class ArincTextReader {
         continue;
       }
 
-      String key = groupKey(selection, parsed.get());
+      ArincRecord record = parsed.get();
+      String key = groupKey(selection, record);
+      boolean queued = false;
       if (!key.equals(groupKey)) {
-        if (!group.isEmpty() && matches(selection, group.get(0), identifier)) {
-          pending.add(group);
-          if (!drain(selection, pending, fixes, consumer, complete)) {
-            return malformed;
-          }
-        }
+        queued = queueMatchingGroup(selection, identifier, group, pending);
         group = new ArrayList<>();
         groupKey = key;
       }
-      group.add(parsed.get());
+      group.add(record);
+      if (selection.kind() == Kind.AIRWAY && endsContinuousRoute(record)) {
+        queued |= queueMatchingGroup(selection, identifier, group, pending);
+        group = new ArrayList<>();
+      }
+      if (queued && !drain(selection, pending, fixes, consumer, complete)) {
+        return malformed;
+      }
     }
-    if (!group.isEmpty() && matches(selection, group.get(0), identifier)) {
-      pending.add(group);
-    }
+    queueMatchingGroup(selection, identifier, group, pending);
     drain(selection, pending, fixes, consumer, true);
     return malformed;
+  }
+
+  private static boolean endsContinuousRoute(ArincRecord leg) {
+    // ARINC 424 field 5.17 uses position 2 for the end-of-segment code.
+    return leg.<String>optionalField("waypointDescription").filter(description -> description.charAt(1) == 'E')
+        .isPresent();
+  }
+
+  private static boolean queueMatchingGroup(Selection selection, String identifier, List<ArincRecord> group,
+      Deque<List<ArincRecord>> pending) {
+    return !group.isEmpty() && matches(selection, group.get(0), identifier) && pending.offer(group);
   }
 
   /**
