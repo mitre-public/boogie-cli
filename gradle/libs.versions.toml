@@ -1,5 +1,5 @@
 [versions]
-boogie = "8.1.1"
+boogie = "8.1.2"
 junit = "6.1.3"
 slf4j = "2.0.20"
 
